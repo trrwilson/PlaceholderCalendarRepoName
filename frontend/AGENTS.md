@@ -87,6 +87,9 @@ Windows renders them as letters).
   per-viewer in `localStorage` (`mission-control.calendar-colors`) and applied by
   remapping the snapshot before render — never written back to a provider. Same class
   of app-only state as the colour-mode and week-start prefs.
+- **Colour goes through tokens, never hex literals in rules.** The dark theme is a
+  token swap only (`docs/dark-mode.md`); a hard-coded colour silently breaks it. New
+  text/surface pairs meet 4.5:1 in both themes.
 - Keep identity/category treatment consistent across Home, Week, Month, filters, and
   detail. Popovers dismiss on outside interaction, Escape, and navigation without
   swallowing intended inside clicks.

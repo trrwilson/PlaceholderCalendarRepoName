@@ -33,6 +33,13 @@ class Settings(BaseSettings):
 
     calendar_provider: Literal["mock", "graph", "outlook_personal"] = "mock"
 
+    # -- Household location -----------------------------------------------------
+    # Decimal degrees (north / east positive). Used only by the browser to
+    # compute local sunrise/sunset for the automatic light/dark theme; blank
+    # leaves that option unavailable. Not shown on the wall.
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
+
     # -- Host colocation & the physical display -------------------------------
     # Formal assertion that this backend process runs on the same physical host
     # as the kiosk browser and owns the attached wall panel. It is the single
@@ -82,6 +89,11 @@ class Settings(BaseSettings):
     # the evening does not get jolted back to full brightness by someone
     # walking past (see `PresenceDisplayPolicy`).
     display_dim_restore_level: int = 60
+
+    @field_validator("latitude", "longitude", mode="before")
+    @classmethod
+    def _blank_coordinate_is_unset(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
 
     @field_validator("display_dim_after_seconds")
     @classmethod

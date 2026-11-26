@@ -403,6 +403,16 @@ class HostCapabilities(BaseModel):
     host_local_camera: bool
 
 
+class HouseholdLocation(BaseModel):
+    """Where the household is, for sunrise/sunset (``GET /api/location``).
+
+    Both null when ``MISSION_CONTROL_LATITUDE`` / ``_LONGITUDE`` are unset.
+    """
+
+    latitude: float | None = None
+    longitude: float | None = None
+
+
 DisplayMechanism = Literal["wmi", "ddcci", "none"]
 
 

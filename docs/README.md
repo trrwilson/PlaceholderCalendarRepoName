@@ -17,6 +17,7 @@ you can triage without opening it.
 | [audio-pipeline.md](audio-pipeline.md) | Sole authority on mic capture, the one gain stage, sample rates, echo cancellation, and playout. |
 | [voice-commands.md](voice-commands.md) | What you can say to Mission Control today, what each does, and its limits. Keep current with tool/prompt changes. |
 | [comparative-product-research.md](comparative-product-research.md) | Method + maintained catalogue for "has anyone else shipped this?" passes. |
+| [dark-mode.md](dark-mode.md) | Light/dark/sunrise-sunset theme, the colour-token contract, and the accessibility baseline. |
 | [controls-layout-design.md](controls-layout-design.md) | Design record for the header / dock / settings layout grammar. |
 | [kiosk-integration-testing.md](kiosk-integration-testing.md) | Running a topic branch on sartra-server, and migrating credentials it creates to the main checkout on merge (open migration log). |
 | [credits.md](credits.md) | Source + licence for every bundled media asset and trained model artifact. |

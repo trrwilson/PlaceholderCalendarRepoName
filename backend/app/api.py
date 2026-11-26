@@ -39,6 +39,7 @@ from app.models import (
     DisplayState,
     GroceryList,
     HostCapabilities,
+    HouseholdLocation,
     ListClearRequest,
     ListItemCreateRequest,
     ListItemUpdateRequest,
@@ -188,6 +189,15 @@ def capabilities(request: Request) -> HostCapabilities:
     Always safe to call; LAN-gated like the other config reads."""
     _require_local(request)
     return host_capabilities(get_settings())
+
+
+@router.get("/location", response_model=HouseholdLocation)
+def location(request: Request) -> HouseholdLocation:
+    """The household's configured coordinates, so the browser can switch the
+    theme at real local sunrise/sunset. Read-only; LAN-gated like other config."""
+    _require_local(request)
+    settings = get_settings()
+    return HouseholdLocation(latitude=settings.latitude, longitude=settings.longitude)
 
 
 @router.post("/debug/restart", status_code=202)

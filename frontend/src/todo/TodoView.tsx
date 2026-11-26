@@ -112,7 +112,7 @@ export function TodoView({ snapshot, owner, now, redacted, onSetCompleted }: Vie
       </div>
       {selected && !redacted && (
         <div className="detail-scrim" onClick={() => setSelected(null)} onKeyDown={(e) => e.key === 'Escape' && setSelected(null)} role="presentation">
-          <section className="detail-sheet task-detail" role="dialog" aria-label={selected.title} onClick={(e) => e.stopPropagation()}>
+          <section className="detail-sheet task-detail" role="dialog" aria-modal="true" aria-label={selected.title} onClick={(e) => e.stopPropagation()}>
             <button className="close-detail" aria-label="Close" onClick={() => setSelected(null)}>×</button>
             <span className={`detail-bar ${selectedPerson!.colorClass}`} />
             <h2>{selectedPerson!.title}</h2>

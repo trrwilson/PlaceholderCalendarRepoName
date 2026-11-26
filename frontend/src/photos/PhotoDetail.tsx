@@ -27,7 +27,7 @@ export function PhotoDetail({ photo, apiBaseUrl, onClose }: { photo: PhotoItem; 
 
   return (
     <div className="clip-modal-scrim" role="presentation" onClick={onClose}>
-      <section className="clip-modal photo-detail" role="dialog" aria-label="Photo details" onClick={(event) => event.stopPropagation()}>
+      <section className="clip-modal photo-detail" role="dialog" aria-modal="true" aria-label="Photo details" onClick={(event) => event.stopPropagation()}>
         <button className="close-detail" onClick={onClose} aria-label="Close photo details">×</button>
         <div className="photo-detail-media">
           <img src={photoUrl(apiBaseUrl, photo.id, photo.version)} alt={caption?.text ?? photo.name} draggable={false} />

@@ -13,6 +13,11 @@
       href="https://fonts.googleapis.com/css2?family=Patrick+Hand&display=swap"
       rel="stylesheet"
     />
+    <!-- Apply the last resolved light/dark theme before first paint so a dark kiosk
+         never flashes light on reload (src/theme/useTheme.ts owns the real value). -->
+    <script>
+      try { document.documentElement.dataset.theme = localStorage.getItem('mission-control.theme-resolved') || 'light' } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

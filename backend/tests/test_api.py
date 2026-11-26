@@ -78,3 +78,28 @@ def test_calendar_visibility_rejects_a_primary_calendar_id(
     )
     r = client.put("/api/calendar/calendars", json={"calendar_id": "family", "enabled": False})
     assert r.status_code == 400
+
+
+def test_location_is_null_when_unconfigured(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.config import get_settings
+
+    monkeypatch.setenv("MISSION_CONTROL_ALLOW_REMOTE_AUTH", "true")
+    get_settings.cache_clear()
+    assert client.get("/api/location").json() == {"latitude": None, "longitude": None}
+
+
+def test_location_reports_configured_coordinates(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.config import get_settings
+
+    monkeypatch.setenv("MISSION_CONTROL_ALLOW_REMOTE_AUTH", "true")
+    monkeypatch.setenv("MISSION_CONTROL_LATITUDE", "47.61")
+    monkeypatch.setenv("MISSION_CONTROL_LONGITUDE", "-122.33")
+    get_settings.cache_clear()
+    try:
+        assert client.get("/api/location").json() == {"latitude": 47.61, "longitude": -122.33}
+    finally:
+        get_settings.cache_clear()
