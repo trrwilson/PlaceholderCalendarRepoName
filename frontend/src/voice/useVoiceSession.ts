@@ -1051,7 +1051,10 @@ export function useVoiceSession({
   // detector is suspended then anyway) or the assistant's own audio cannot open
   // a second session.
   const handleWake = useCallback(() => {
-    if (statusRef.current !== 'armed') return
+    // A failed turn's error card must not deafen the appliance until someone
+    // taps it: saying the wake phrase again dismisses it and starts a new turn.
+    if (statusRef.current === 'error') setError(null)
+    else if (statusRef.current !== 'armed') return
     statusRef.current = 'connecting'
     activationStyleRef.current = 'wake'
     setActivationStyle('wake')
@@ -1059,8 +1062,11 @@ export function useVoiceSession({
     void startTurnRef.current({ viaWake: true })
   }, [])
 
+  // `error` is not busy: nothing is playing or listening, and the wake detector
+  // stays live so the next "Mission Control" can recover the turn (see handleWake).
   const voiceBusy =
-    suppressed || (status !== 'idle' && status !== 'armed' && status !== 'unavailable')
+    suppressed ||
+    (status !== 'idle' && status !== 'armed' && status !== 'unavailable' && status !== 'error')
   const wake = useWakeWord({ apiBaseUrl, voiceBusy, onWake: handleWake })
   wakeApiRef.current = wake
 

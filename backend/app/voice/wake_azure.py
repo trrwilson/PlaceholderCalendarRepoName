@@ -74,6 +74,11 @@ class BurstTracker:
     def note_wake(self) -> None:
         self._woke = True
 
+    def flush(self) -> str | None:
+        """Close any open burst now (the feed is about to stop, e.g. a suspend)."""
+        self._pending = []
+        return self._close() if self._frames else None
+
     def feed(self, pcm: bytes) -> list[str]:
         samples = array("h", pcm[: len(pcm) // 2 * 2])  # PCM16, native (little-endian) order
         self._pending.extend(v / 32768 for v in samples)
@@ -196,6 +201,7 @@ async def run_wake_relay(client: WebSocket) -> None:
 
     async def _pump_client() -> None:
         suspended = False
+        suspended_at = 0.0
         while True:
             raw = await client.receive_text()
             try:
@@ -214,8 +220,17 @@ async def run_wake_relay(client: WebSocket) -> None:
                         for line in bursts.feed(data):
                             note(line)
             elif kind == "suspend":
+                if not suspended:
+                    # A wake phrase spoken from here until `resumed` never reaches
+                    # the recogniser — the window to check a "no response" against.
+                    if line := bursts.flush():
+                        note(line)
+                    suspended_at = loop.time()
+                    note("wake relay: suspended (voice turn)")
                 suspended = True
             elif kind == "resume":
+                if suspended:
+                    note(f"wake relay: resumed after {loop.time() - suspended_at:.1f}s")
                 suspended = False
             elif kind == "ping":
                 # Keepalive (frontend/src/voice/wake/azureKeyword.ts): this

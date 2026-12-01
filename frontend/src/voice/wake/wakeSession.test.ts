@@ -278,6 +278,25 @@ describe('wake-word / voice state machine', () => {
     await waitFor(() => expect(h.detector.suspended).toBe(false))
   })
 
+  it('a failed turn leaves the detector live, and the next wake recovers it', async () => {
+    const { result } = await renderArmed()
+    await act(async () => {
+      h.fireWake()
+    })
+    await waitFor(() => expect(result.current.status).toBe('listening'))
+
+    act(() => h.emit({ type: 'error', kind: 'session', error: new Error('dropped') }))
+    await waitFor(() => expect(result.current.status).toBe('error'))
+    // Not deafened until someone taps the error card.
+    await waitFor(() => expect(h.detector.suspended).toBe(false))
+
+    await act(async () => {
+      h.fireWake()
+    })
+    await waitFor(() => expect(result.current.status).toBe('listening'))
+    expect(result.current.error).toBeNull()
+  })
+
   it('push-to-talk still works with wake word armed', async () => {
     const { result } = await renderArmed()
     await act(async () => {

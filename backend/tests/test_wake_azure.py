@@ -252,3 +252,27 @@ def test_burst_tracker_chunks_continuous_sound_and_skips_digital_silence() -> No
     assert tracker.floor is None
     lines = tracker.feed(_tone(25.0, 0.2))  # an audiobook that never pauses
     assert len(lines) == 2 and all("burst 10.0s" in line for line in lines)
+
+
+async def test_relay_traces_the_suspended_window(fake_speechsdk, monkeypatch) -> None:
+    import app.voice.wake_azure as wake_azure
+
+    lines: list[str] = []
+    monkeypatch.setattr(wake_azure, "note", lines.append)
+    loud = base64.b64encode(_tone(1.0, 0.3)).decode()
+    ws = _FakeWS([{"type": "audio", "pcm": loud}, {"type": "suspend"}, {"type": "resume"}])
+    await asyncio.wait_for(wake_azure.run_wake_relay(ws), timeout=2)
+
+    # The open burst is closed at the suspend, then the deaf window is bracketed.
+    i = next(n for n, line in enumerate(lines) if line.startswith("wake relay: burst"))
+    assert lines[i + 1] == "wake relay: suspended (voice turn)"
+    assert lines[i + 2].startswith("wake relay: resumed after ")
+
+
+def test_burst_tracker_flush_closes_an_open_burst() -> None:
+    from app.voice.wake_azure import BurstTracker
+
+    tracker = BurstTracker()
+    tracker.feed(_tone(0.5, 0.001) + _tone(0.6, 0.3))
+    assert "burst 0.6s" in (tracker.flush() or "")
+    assert tracker.flush() is None

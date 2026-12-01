@@ -461,10 +461,13 @@ captures in `backend/voice-captures/` (one per turn that opened):
 | `armed` → `client disconnected (code 1005)` → `closed after 0.1s`, repeating every ~30 s | The page opens the socket and then drops it, then backs off (`useWakeWord`, 30 s cap); wake is effectively off. Seen when the kiosk page's dev server was down or on the wrong port, so the page could not reload cleanly. Check that Vite is on **5173** (the kiosk's URL) before anything else. |
 | `burst 1–2s peak≥0.2 … wake=no` at a time someone said the phrase | Heard at a good level and not matched: the keyword model's sensitivity (the basic/medium `.table`), not the audio path. |
 | `burst … peak<0.1 … wake=no` | Too quiet at the spotter: distance or device gain (see **The array's own configuration**). |
-| No burst at all at that time | The audio never arrived: the relay was down or suspended (a voice turn was running). |
+| No burst, inside a `suspended (voice turn)` … `resumed after N s` pair | Spoken while the previous turn (including its reply playout) was still running: the recogniser is deliberately not fed. The browser also drops detections for `WAKE_WORD_COOLDOWN_MS` after each resume. |
+| No burst at all, relay up and not suspended | The audio never arrived (check the session lines above). |
 | `burst 10.0s` lines back to back | Continuous background (TV, audiobook); the floor in the next short burst shows how loud. |
 
-A detection logs `keyword recognised` and marks its burst `wake=YES`.
+A detection logs `keyword recognised` and marks its burst `wake=YES`. A failed
+turn does not keep wake deaf: the error card stays up, but the detector is live and
+the next wake phrase dismisses it and starts a turn.
 
 ## Module map
 
