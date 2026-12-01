@@ -11,6 +11,7 @@ import {
   VoiceUnavailableError,
   createVoiceProvider,
 } from './providers'
+import { isStopCommand } from './stopCommand'
 import { dispatchToolCall } from './tools'
 import type {
   DashboardActions,
@@ -19,6 +20,7 @@ import type {
   VoiceStatus,
   VoiceTranscript,
 } from './types'
+import { readBargeInPref, writeBargeInPref } from './wake/bargeIn'
 import { useWakeWord } from './wake/useWakeWord'
 
 const MAX_CONSECUTIVE_FAILURES = 3
@@ -276,6 +278,11 @@ export function useVoiceSession({
   const [transcript, setTranscript] = useState<VoiceTranscript>({ user: '', assistant: '' })
   const [error, setError] = useState<VoiceError | null>(null)
   const [micActive, setMicActive] = useState(false)
+  // Experimental wake barge-in (`wake/bargeIn.ts`): while a reply is playing the
+  // detector stays live, and a detection cuts the reply for a new turn.
+  const [bargeIn, setBargeInState] = useState(readBargeInPref)
+  const bargeInRef = useRef(bargeIn)
+  bargeInRef.current = bargeIn
   // Latest transcript, for the debug recorder to file alongside the audio it kept.
   const transcriptRef = useRef(transcript)
   transcriptRef.current = transcript
@@ -502,6 +509,14 @@ export function useVoiceSession({
     (event: VoiceEvent) => {
       switch (event.type) {
         case 'user-transcript':
+          // "Mission Control, stop": end whatever this turn is doing — listening,
+          // thinking or already speaking — with no reply and no feedback.
+          if (event.final && isStopCommand(withoutWakePhrase(event.text))) {
+            timelineRef.current?.mark('stop-command')
+            voiceDebugRecorder.note({ outcome: 'stopped', transcript: { user: event.text, assistant: '' } })
+            finishTurn()
+            break
+          }
           // A transcript is progress. Without this the watchdog kept counting
           // from `endUserTurn` while the model was demonstrably working, and a
           // turn that transcribed late but was otherwise fine got killed.
@@ -1054,19 +1069,34 @@ export function useVoiceSession({
     // A failed turn's error card must not deafen the appliance until someone
     // taps it: saying the wake phrase again dismisses it and starts a new turn.
     if (statusRef.current === 'error') setError(null)
-    else if (statusRef.current !== 'armed') return
+    else if (statusRef.current === 'speaking' && bargeInRef.current) {
+      // Barge-in: silence and drop the reply in progress (teardown flushes the
+      // sink and closes its session), then open the new turn below.
+      timelineRef.current?.mark('barge-in')
+      voiceDebugRecorder.note({ outcome: 'interrupted' })
+      finishTurn()
+    } else if (statusRef.current !== 'armed') return
     statusRef.current = 'connecting'
     activationStyleRef.current = 'wake'
     setActivationStyle('wake')
     setStatus('connecting')
     void startTurnRef.current({ viaWake: true })
+  }, [finishTurn])
+
+  const setBargeIn = useCallback((enabled: boolean) => {
+    writeBargeInPref(enabled)
+    setBargeInState(enabled)
   }, [])
 
   // `error` is not busy: nothing is playing or listening, and the wake detector
   // stays live so the next "Mission Control" can recover the turn (see handleWake).
   const voiceBusy =
     suppressed ||
-    (status !== 'idle' && status !== 'armed' && status !== 'unavailable' && status !== 'error')
+    (status !== 'idle' &&
+      status !== 'armed' &&
+      status !== 'unavailable' &&
+      status !== 'error' &&
+      !(status === 'speaking' && bargeIn))
   const wake = useWakeWord({ apiBaseUrl, voiceBusy, onWake: handleWake })
   wakeApiRef.current = wake
 
@@ -1121,5 +1151,7 @@ export function useVoiceSession({
     setWakeEnabled: wake.setEnabled,
     setWakeProvider: wake.setProvider,
     setWakeGateEnabled: wake.setGateEnabled,
+    bargeIn,
+    setBargeIn,
   }
 }

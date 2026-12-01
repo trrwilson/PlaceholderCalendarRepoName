@@ -356,6 +356,63 @@ describe('wake-word / voice state machine', () => {
     expect(h.session.connect).toHaveBeenCalledTimes(1)
   })
 
+  it('with barge-in on, a detection during a reply cuts it and opens a new wake turn', async () => {
+    const { result } = await renderArmed()
+    act(() => result.current.setBargeIn(true))
+    await act(async () => {
+      await result.current.startTurn()
+    })
+    act(() => result.current.stopTurn())
+    act(() => h.emit({ type: 'audio', data: 'aGk=' }))
+    await waitFor(() => expect(result.current.status).toBe('speaking'))
+    // The detector is live while the reply plays.
+    await waitFor(() => expect(h.detector.suspended).toBe(false))
+
+    await act(async () => {
+      h.fireWake()
+    })
+    await waitFor(() => expect(result.current.status).toBe('listening'))
+    expect(h.session.close).toHaveBeenCalled() // the reply's session is dropped
+    expect(h.session.connect).toHaveBeenCalledTimes(2)
+    expect(result.current.activationStyle).toBe('wake')
+    expect(localStorage.getItem('mission-control.wake-barge-in')).toBe('on')
+  })
+
+  it('with barge-in off, the detector stays suspended while a reply plays', async () => {
+    const { result } = await renderArmed()
+    await act(async () => {
+      await result.current.startTurn()
+    })
+    act(() => result.current.stopTurn())
+    act(() => h.emit({ type: 'audio', data: 'aGk=' }))
+    await waitFor(() => expect(result.current.status).toBe('speaking'))
+    expect(h.detector.suspended).toBe(true)
+  })
+
+  it('"Mission Control, stop" ends the turn silently, even once the reply has started', async () => {
+    const { result } = await renderArmed()
+    await act(async () => {
+      h.fireWake()
+    })
+    await waitFor(() => expect(result.current.status).toBe('listening'))
+    act(() => h.emit({ type: 'audio', data: 'aGk=' }))
+    act(() => h.emit({ type: 'user-transcript', text: 'Mission Control, stop.', final: true }))
+
+    await waitFor(() => expect(result.current.status).toBe('armed'))
+    expect(h.session.close).toHaveBeenCalled()
+    expect(result.current.error).toBeNull()
+  })
+
+  it('"stop the timer" is a real request, not a stop command', async () => {
+    const { result } = await renderArmed()
+    await act(async () => {
+      h.fireWake()
+    })
+    await waitFor(() => expect(result.current.status).toBe('listening'))
+    act(() => h.emit({ type: 'user-transcript', text: 'Mission Control, stop the timer.', final: true }))
+    expect(result.current.status).toBe('listening')
+  })
+
   it('a wake turn with no content speech is dismissed silently, never asking for a reply', async () => {
     const { result } = await renderArmed()
     await act(async () => {

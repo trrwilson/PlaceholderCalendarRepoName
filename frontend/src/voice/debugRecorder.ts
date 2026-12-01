@@ -49,7 +49,7 @@ interface CaptureMeta {
   micChunks: number
   seconds: number
   /** How the turn ended, once known. */
-  outcome: 'ok' | 'failed' | 'abandoned' | 'pending'
+  outcome: 'ok' | 'failed' | 'abandoned' | 'stopped' | 'interrupted' | 'pending'
   failureKind?: string
   transcript?: { user: string; assistant: string }
 }

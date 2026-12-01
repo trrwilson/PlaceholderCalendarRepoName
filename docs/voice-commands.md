@@ -30,6 +30,16 @@ in `docs/voice-support-plan.md`.
   `docs/voice-activation-ux-mvp.md` (and `docs/voice-activation-ux-plan.md` for the
   parts still to come: an audible "go" for the pause-first style, tighter keyword
   trimming, faster connect).
+- **"Mission Control, stop"** (or "cancel", "never mind", "be quiet") ends
+  whatever the assistant is doing — listening, thinking or answering — with no
+  reply and no sound. It only matches a bare stop word: "stop the timer" is still
+  a timer request. Because it is recognised from the transcript, a reply that had
+  already started may be heard for a moment before it is cut.
+- **Interrupting a reply (experimental, off by default):** Settings → Voice →
+  "Interrupt replies". With it on, saying "Mission Control" while the assistant is
+  answering silences the answer at once and starts a new turn, so "Mission Control,
+  stop" stops it and "Mission Control, what about Thursday?" asks again. Turn it off
+  if the assistant's own voice starts setting it off.
 - **The microphone is the XVF3800 array**; it picks your voice
   out of the room and cancels the screen's own sound, so you can talk over a reply.
   (The earlier Invoke-based "On-device audio gate" is retired.)

@@ -199,7 +199,9 @@ before `endActivity()` / any `response.create`:
   nicety".
 - Parallel `gemini-3.5-transcribe-live` for true word-by-word live text (already tracked).
 - A phrase-endpoint model to trim the keyword precisely instead of by a fixed lead.
-- Wake barge-in over the assistant's reply ("Mission Control, stop").
+- ~~Wake barge-in over the assistant's reply ("Mission Control, stop").~~ Shipped
+  experimental (2026-12), behind Settings → Voice → "Interrupt replies"; the stop
+  command works with or without it. See `docs/voice-commands.md`.
 - Exposing `WAKE_CONTENT_TIMEOUT_MS` / `WAKE_PREROLL_LEAD_MS` in Settings rather than
   as env + tuned constants.
 
