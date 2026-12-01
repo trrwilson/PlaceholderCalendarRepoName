@@ -65,7 +65,7 @@ The `getUserMedia` constraints are deliberate and each has a reason:
 | Constraint | Value | Why |
 | --- | --- | --- |
 | `channelCount` | `1` | Every downstream consumer is mono. |
-| `echoCancellation` | `true` | Needs a render reference to work — see **Output**. |
+| `echoCancellation` | `true` (off with experimental barge-in) | Needs a render reference to work — see **Output**. Settings → Voice → "Interrupt replies" turns it off (`MicSource.setEchoCancellation`, stream rebuilt): Chrome's double-talk suppression smeared a wake word spoken over or just after a reply so the keyword spotter never matched it (2026-12-01 trace). That mode assumes the array's hardware AEC, which needs the speakers on the array's jack; on the interim DP wiring the reply is heard raw by the mic. |
 | `noiseSuppression` | `false` | It dug the quiet tail of a sentence below the endpointer's gate and truncated commands (`voice-support-plan.md`, tenth run). |
 | `autoGainControl` | `false` | It is a *second, automatic* gain. It would fight the fixed one and flatten the dynamic range the endpointer reads. |
 

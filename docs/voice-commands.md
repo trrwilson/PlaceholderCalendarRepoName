@@ -38,8 +38,9 @@ in `docs/voice-support-plan.md`.
 - **Interrupting a reply (experimental, off by default):** Settings → Voice →
   "Interrupt replies". With it on, saying "Mission Control" while the assistant is
   answering silences the answer at once and starts a new turn, so "Mission Control,
-  stop" stops it and "Mission Control, what about Thursday?" asks again. Turn it off
-  if the assistant's own voice starts setting it off.
+  stop" stops it and "Mission Control, what about Thursday?" asks again. It also turns off the
+  browser's echo cancelling (relying on the array instead), so turn it off if the
+  assistant's own voice starts setting it off.
 - **The microphone is the XVF3800 array**; it picks your voice
   out of the room and cancels the screen's own sound, so you can talk over a reply.
   (The earlier Invoke-based "On-device audio gate" is retired.)

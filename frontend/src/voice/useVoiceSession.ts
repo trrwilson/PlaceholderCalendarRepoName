@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { AudioSink, MicCapture } from './audio'
+import { AudioSink, MicCapture, micSource } from './audio'
 import { voiceDebugRecorder } from './debugRecorder'
 import { MainThreadLagProbe, VoiceTimeline, prewarmVoice, recordVoiceTurn } from './instrument'
 import {
@@ -1082,6 +1082,13 @@ export function useVoiceSession({
     setStatus('connecting')
     void startTurnRef.current({ viaWake: true })
   }, [finishTurn])
+
+  // Barge-in runs as if the array's hardware AEC were doing the work: Chrome's
+  // own echo cancellation is switched off with it, because its double-talk
+  // suppression smears a keyword spoken over (or just after) a reply.
+  useEffect(() => {
+    micSource.setEchoCancellation(!bargeIn)
+  }, [bargeIn])
 
   const setBargeIn = useCallback((enabled: boolean) => {
     writeBargeInPref(enabled)

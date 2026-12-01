@@ -32,6 +32,7 @@ const h = vi.hoisted(() => {
     VoiceUnavailableError,
     VoiceSessionError,
     detector,
+    setEchoCancellation: vi.fn(),
     fireWake: (score = 0.8) => detector.onWake({ score, at: performance.now() }),
     session: {
       connect: vi.fn(() => Promise.resolve()),
@@ -76,7 +77,7 @@ vi.mock('../providers', () => ({
 }))
 
 vi.mock('../audio', () => ({
-  micSource: {},
+  micSource: { setEchoCancellation: h.setEchoCancellation },
   MicCapture: class {
     activate = vi.fn()
     start = (_chunk: (b: string) => void, onLevel?: (rms: number) => void) => {
@@ -376,6 +377,8 @@ describe('wake-word / voice state machine', () => {
     expect(h.session.connect).toHaveBeenCalledTimes(2)
     expect(result.current.activationStyle).toBe('wake')
     expect(localStorage.getItem('mission-control.wake-barge-in')).toBe('on')
+    // Barge-in relies on the array, not Chrome, for echo cancellation.
+    expect(h.setEchoCancellation).toHaveBeenLastCalledWith(false)
   })
 
   it('with barge-in off, the detector stays suspended while a reply plays', async () => {

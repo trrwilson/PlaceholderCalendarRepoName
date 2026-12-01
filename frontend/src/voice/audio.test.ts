@@ -265,6 +265,20 @@ describe('MicSource input device', () => {
     sub.unsubscribe()
   })
 
+  it('rebuilds a live stream with echo cancellation off when asked', async () => {
+    const mic = new MicSource()
+    const sub = await mic.subscribe(() => {})
+    expect(getUserMedia.mock.calls[0][0].audio.echoCancellation).toBe(true)
+    mic.setEchoCancellation(false)
+    await settle()
+    expect(getUserMedia).toHaveBeenCalledTimes(2)
+    expect(getUserMedia.mock.calls[1][0].audio.echoCancellation).toBe(false)
+    mic.setEchoCancellation(false) // no-op: unchanged
+    await settle()
+    expect(getUserMedia).toHaveBeenCalledTimes(2)
+    sub.unsubscribe()
+  })
+
   it('does not touch getUserMedia when the device changes while idle', () => {
     const mic = new MicSource()
     mic.setInputDeviceId('cable-1', true)

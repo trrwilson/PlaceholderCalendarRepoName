@@ -857,7 +857,7 @@ function SettingsSheet({
                     <span>Interrupt replies (experimental)</span>
                     <span className="switch-track" aria-hidden />
                   </button>
-                  <p className="settings-note">{bargeIn ? `Saying “${wake.phrase}” while I’m answering cuts me off and starts over. “${wake.phrase}, stop” just stops.` : `Off — “${wake.phrase}” is ignored until I finish answering.`}</p>
+                  <p className="settings-note">{bargeIn ? `Saying “${wake.phrase}” while I’m answering cuts me off and starts over. “${wake.phrase}, stop” just stops. The browser’s echo cancelling is off while this is on.` : `Off — “${wake.phrase}” is ignored until I finish answering.`}</p>
                 </>}
               </div>}
               {hasAdvanced && <div className="settings-advanced">

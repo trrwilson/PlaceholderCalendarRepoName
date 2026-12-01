@@ -77,6 +77,10 @@ export class MicSource {
   // (fail loudly if absent) over `{ideal}` (best effort).
   private inputDeviceId: string | null = null
   private inputDeviceStrict = false
+  // Browser (Chrome) echo cancellation on the shared stream. On by default; off
+  // only for experimental wake barge-in, whose double-talk suppression otherwise
+  // smears a keyword spoken over a reply (docs/audio-pipeline.md).
+  private echoCancellation = true
 
   // Fired after the shared stream is (re)acquired or torn down. Device labels
   // only become readable once the page has held a grant, so `useAudioInput`
@@ -138,6 +142,15 @@ export class MicSource {
     this.inputDeviceId = next
     this.inputDeviceStrict = strict
     console.info('[voice] mic input device', { deviceId: next ?? '(system default)', strict })
+    void this.reacquire()
+  }
+
+  /** Turn the browser's echo cancellation on or off for the shared stream. Like
+   * `setInputDeviceId`, a live stream is rebuilt under the same listeners. */
+  setEchoCancellation(enabled: boolean): void {
+    if (enabled === this.echoCancellation) return
+    this.echoCancellation = enabled
+    console.info('[voice] mic echo cancellation', { enabled })
     void this.reacquire()
   }
 
@@ -256,8 +269,8 @@ export class MicSource {
             channelCount: 1,
             // The kiosk playout is routed through a loopback peer connection
             // (see aecPlayback.ts) specifically so this flag has a reference
-            // signal to work against.
-            echoCancellation: true,
+            // signal to work against. Off only for experimental barge-in.
+            echoCancellation: this.echoCancellation,
             // Off: echo is handled by the loopback AEC above, and noise
             // suppression was only gating the quiet tail of a sentence below the
             // endpoint threshold (docs/voice-support-plan.md, tenth run). AGC
