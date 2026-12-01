@@ -88,9 +88,44 @@ The `getUserMedia` constraints are deliberate and each has a reason:
   is **retired** (2026-11): its scheduled tasks on the kiosk are disabled, and its
   integration code stays in the repo inert (every Invoke setting defaults off). The
   VB-CABLE driver may still be installed; nothing selects it.
+- **Interim wiring (2026-11-30): the monitor's speakers are driven directly over
+  DP, not through the array's jack.** The array therefore has no echo reference and
+  its on-device AEC does nothing; Chrome's loopback AEC is the only echo canceller.
+  Settings → Speaker must name the DP output explicitly — "Automatic" prefers the
+  XVF3800 render endpoint, whose jack is unconnected — and the Windows default
+  output is that same dead jack.
 - Browser `echoCancellation` is still requested on top of the device's own AEC.
   If replies clip the start of a barge-in or sound pumped, try it off before
   touching gain.
+
+### The array's own configuration (on the device, not in this repo)
+
+The XVF3800 has its own DSP and gain stages, set over USB control with Seeed's
+host tool (`python_control/xvf_host.py` in
+`respeaker/reSpeaker_XVF3800_USB_4MIC_ARRAY`; the Windows `xvf_host.exe` only
+finds PID `0x001A`, this "Flex" unit is `0x001E`, so pass `--pid 0x001E`). Values
+are saved to the array's flash with `SAVE_CONFIGURATION 1` and survive a power
+cycle; `CLEAR_CONFIGURATION 1` + reboot restores factory.
+
+- **Capture the ASR beam, not the communications beam.** The array's left output
+  is the call-oriented channel (AEC + beamformer + post-processing: AGC, noise
+  suppression, limiter); the right is the ASR output of the auto-selected beam.
+  Windows hands the browser one channel duplicated, so the ASR beam is routed to
+  *both*: `AUDIO_MGR_OP_L 7 3` (factory: `8 0`). On the communications channel,
+  wake words were missed and transcripts garbled; on the ASR beam, far-field
+  transcripts came back clean.
+- **Level is set on the device, ahead of the 16-bit USB stream:**
+  `AUDIO_MGR_MIC_GAIN 90` (factory on this unit: 10; Seeed's own tuning uses 90)
+  and `AEC_ASROUTGAIN 5`. Measured at ~12 ft: speech peaks 0.34–0.41, no clipping.
+  `MIC_INPUT_GAIN_DB` stays `0`, so this is still one gain in the chain, just
+  upstream of the browser.
+- The `PP_*` AGC / noise-suppression parameters act only on the communications
+  channel and are left at factory (`PP_AGCONOFF 1`, `PP_MIN_NS 0.15`). Re-tune
+  them only if that channel is ever captured again.
+- At this level the room floor, as `atReferenceGain` reports it, can exceed
+  `NOISE_FLOOR_CEILING` with steady background speech (an audiobook). If wake turns
+  hang until `MAX_LISTEN_MS` in such a room, re-measure the thresholds on this
+  feed — do not lower the device gain to fit them.
 
 ## Input device selection
 

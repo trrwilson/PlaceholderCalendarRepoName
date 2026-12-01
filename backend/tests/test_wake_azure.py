@@ -202,3 +202,43 @@ async def test_relay_forwards_audio_into_the_push_stream(fake_speechsdk) -> None
     push = _FakeKeywordRecognizer.last.audio_config[1]  # ("cfg", <push stream>)
     # first frame written; the one after `suspend` is dropped
     assert push.writes == [b"\x01\x02\x03\x04"]
+
+
+# -- level tracing (BurstTracker) ------------------------------------------
+
+
+def _tone(seconds: float, amplitude: float) -> bytes:
+    import math
+    from array import array
+
+    n = int(16_000 * seconds)
+    return array("h", (int(amplitude * 32767 * math.sin(i * 0.3)) for i in range(n))).tobytes()
+
+
+def test_burst_tracker_summarises_a_burst_once_it_goes_quiet() -> None:
+    from app.voice.wake_azure import BurstTracker
+
+    tracker = BurstTracker()
+    assert tracker.feed(_tone(1.0, 0.001)) == []  # room floor only
+    assert tracker.feed(_tone(1.0, 0.3)) == []  # still talking
+    lines = tracker.feed(_tone(1.0, 0.001))
+    assert len(lines) == 1
+    assert "burst 1.0s" in lines[0] and "peak=0.300" in lines[0] and "wake=no" in lines[0]
+
+
+def test_burst_tracker_marks_a_burst_the_keyword_fired_in() -> None:
+    from app.voice.wake_azure import BurstTracker
+
+    tracker = BurstTracker()
+    tracker.feed(_tone(0.5, 0.001) + _tone(0.8, 0.2))
+    tracker.note_wake()
+    (line,) = tracker.feed(_tone(1.0, 0.001))
+    assert "wake=YES" in line
+
+
+def test_burst_tracker_ignores_clicks_and_quiet_rooms() -> None:
+    from app.voice.wake_azure import BurstTracker
+
+    tracker = BurstTracker()
+    assert tracker.feed(_tone(1.0, 0.001) + _tone(0.1, 0.5) + _tone(1.0, 0.001)) == []
+    assert tracker.feed(_tone(3.0, 0.005)) == []

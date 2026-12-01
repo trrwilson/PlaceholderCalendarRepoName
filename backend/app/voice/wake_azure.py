@@ -28,6 +28,8 @@ import asyncio
 import base64
 import contextlib
 import json
+import math
+from array import array
 
 from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketState
 
@@ -39,6 +41,77 @@ from app.voice.trace import note
 # 16 kHz mono PCM16 — fixed by the frontend downsample (`downsampleTo16k`) and
 # what Azure custom-keyword models expect.
 _SAMPLE_RATE = 16_000
+
+# Level tracing (see `BurstTracker`). The keyword recogniser reports no score, so
+# a missed "Mission Control" is otherwise invisible: these lines put the level of
+# every sound burst the recogniser heard, and whether it fired, in the trace log.
+_FRAME_SAMPLES = _SAMPLE_RATE // 10  # 100 ms analysis frames
+_BURST_MIN_RMS = 0.01  # absolute floor for "something is happening"
+_BURST_FLOOR_MULT = 4.0  # ...and at least this far above the sampled room floor
+_BURST_HANG_FRAMES = 7  # 700 ms below the bar closes a burst
+_BURST_MIN_FRAMES = 3  # shorter than 300 ms (a click, a clatter) is not logged
+_FLOOR_ALPHA = 0.05  # EMA weight for the room floor, updated on quiet frames only
+
+
+class BurstTracker:
+    """Segments the wake stream into sound bursts and summarises each one.
+
+    Fed raw PCM16 as it arrives; returns a one-line summary when a burst closes:
+    duration, peak, loudest-frame RMS, the room floor before it, and whether the
+    keyword fired during it. Pure — no I/O — so it is unit-testable.
+    """
+
+    def __init__(self) -> None:
+        self._pending: list[float] = []
+        self.floor: float | None = None
+        self._frames = 0
+        self._quiet_run = 0
+        self._peak = 0.0
+        self._max_rms = 0.0
+        self._woke = False
+
+    def note_wake(self) -> None:
+        self._woke = True
+
+    def feed(self, pcm: bytes) -> list[str]:
+        samples = array("h", pcm[: len(pcm) // 2 * 2])  # PCM16, native (little-endian) order
+        self._pending.extend(v / 32768 for v in samples)
+        lines: list[str] = []
+        while len(self._pending) >= _FRAME_SAMPLES:
+            frame, self._pending = self._pending[:_FRAME_SAMPLES], self._pending[_FRAME_SAMPLES:]
+            rms = math.sqrt(sum(v * v for v in frame) / len(frame))
+            line = self._frame(rms, max(abs(v) for v in frame))
+            if line:
+                lines.append(line)
+        return lines
+
+    def _frame(self, rms: float, peak: float) -> str | None:
+        bar = max(_BURST_MIN_RMS, (self.floor or 0.0) * _BURST_FLOOR_MULT)
+        if rms >= bar:
+            self._frames += 1
+            self._quiet_run = 0
+            self._peak = max(self._peak, peak)
+            self._max_rms = max(self._max_rms, rms)
+            return None
+        if self._frames == 0:
+            prev = rms if self.floor is None else self.floor
+            self.floor = prev + _FLOOR_ALPHA * (rms - prev)
+            self._woke = False
+            return None
+        self._quiet_run += 1
+        if self._quiet_run < _BURST_HANG_FRAMES:
+            return None
+        line = None
+        if self._frames >= _BURST_MIN_FRAMES:
+            line = (
+                f"wake relay: burst {self._frames / 10:.1f}s peak={self._peak:.3f} "
+                f"rms={self._max_rms:.4f} floor={self.floor or 0.0:.5f} "
+                f"wake={'YES' if self._woke else 'no'}"
+            )
+        self._frames = self._quiet_run = 0
+        self._peak = self._max_rms = 0.0
+        self._woke = False
+        return line
 
 
 async def _safe_send_json(ws: WebSocket, payload: dict) -> None:
@@ -113,6 +186,7 @@ async def run_wake_relay(client: WebSocket) -> None:
 
     _arm()
     note("wake relay: azure keyword recogniser armed")
+    bursts = BurstTracker()
 
     async def _pump_client() -> None:
         suspended = False
@@ -129,7 +203,10 @@ async def run_wake_relay(client: WebSocket) -> None:
                 pcm = frame.get("pcm")
                 if isinstance(pcm, str) and pcm:
                     with contextlib.suppress(Exception):
-                        push_stream.write(base64.b64decode(pcm))
+                        data = base64.b64decode(pcm)
+                        push_stream.write(data)
+                        for line in bursts.feed(data):
+                            note(line)
             elif kind == "suspend":
                 suspended = True
             elif kind == "resume":
@@ -148,6 +225,8 @@ async def run_wake_relay(client: WebSocket) -> None:
                 # the panel the instant someone says "Mission Control", not
                 # only once a full turn opens (docs/presence-module-plan.md).
                 note_activity(ActivitySource.voice)
+                bursts.note_wake()
+                note("wake relay: keyword recognised")
                 await _safe_send_json(client, {"type": "wake", "score": 1.0})
                 # `recognize_once_async` completes on the first hit — re-arm so
                 # the next "Mission Control" is heard too.
