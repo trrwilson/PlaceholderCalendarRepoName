@@ -232,10 +232,12 @@ async def run_wake_relay(client: WebSocket) -> None:
                 # the next "Mission Control" is heard too.
                 _arm()
             else:
+                note(f"wake relay: closing on recogniser error: {event.get('message')}")
                 await _safe_send_json(client, event)
                 return
 
     tasks = [asyncio.create_task(_pump_client()), asyncio.create_task(_pump_events())]
+    opened_at = loop.time()
     try:
         done, pending_tasks = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
         for task in pending_tasks:
@@ -243,9 +245,14 @@ async def run_wake_relay(client: WebSocket) -> None:
         await asyncio.gather(*pending_tasks, return_exceptions=True)
         for task in done:
             exc = task.exception()
-            if exc and not isinstance(exc, WebSocketDisconnect | asyncio.CancelledError):
+            if isinstance(exc, WebSocketDisconnect):
+                note(f"wake relay: client disconnected (code {exc.code})")
+            elif exc and not isinstance(exc, asyncio.CancelledError):
                 note(f"wake relay: {exc!r}")
     finally:
+        # Session length is the tell for a reconnect loop: a healthy kiosk holds
+        # one relay for hours, a failing one re-arms every few seconds.
+        note(f"wake relay: closed after {loop.time() - opened_at:.1f}s")
         with contextlib.suppress(Exception):
             recognizer.stop_recognition_async().get()
         with contextlib.suppress(Exception):
