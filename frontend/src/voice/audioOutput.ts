@@ -5,20 +5,19 @@
 // decides:
 //
 //  - a **local** render device, via `HTMLMediaElement.setSinkId` on the loopback
-//    `<audio>` element (`./outputSink`, `./aecPlayback`). This matters on the
-//    kiosk because the capture device is a VB-CABLE input and Chromium, left to
-//    itself, plays the loopback reply stream straight back into that same cable
-//    (the paired endpoint) instead of a real speaker.
+//    `<audio>` element (`./outputSink`, `./aecPlayback`). On the kiosk that is the
+//    XVF3800's own render endpoint: the array uses what it plays as its echo
+//    reference, and its headphone jack feeds the monitor's speakers.
 //  - or the **Invoke over Wi-Fi** (`mode: 'invoke'`): the output bus is streamed
 //    to the on-device speaker daemon (`./speakerOut`) and the local playout is
 //    muted. Offered only when the backend reports an Invoke host is configured.
 //
 // The choice is per-browser, stored under `AUDIO_OUTPUT_PREF_KEY`. "auto" — the
-// default — is the system default output, but explicitly (an empty `sinkId`
-// still overrides the capture-device pairing), and it steps off a default that
-// is itself a VB-CABLE endpoint.
+// default — prefers the XVF3800 render endpoint; without one it is the system
+// default output, stated explicitly (an empty `sinkId` still overrides the
+// capture-device pairing), stepping off a default that is a VB-CABLE endpoint.
 
-import { isVbCableLabel } from './audioInput'
+import { isArrayMicLabel, isVbCableLabel } from './audioInput'
 
 /** localStorage key: `"auto"`, `"invoke"`, or a JSON `{deviceId,label}`. */
 export const AUDIO_OUTPUT_PREF_KEY = 'mission-control.audio-output'
@@ -30,6 +29,8 @@ export interface AudioOutputDevice {
   label: string
   /** A VB-CABLE render endpoint ("CABLE Input …") — never a good output. */
   isVbCable: boolean
+  /** The XVF3800's render endpoint — the kiosk's speaker path and echo reference. */
+  isArrayMic: boolean
 }
 
 /** The persisted speaker choice. */
@@ -46,6 +47,7 @@ export interface ResolvedAudioOutput {
   label: string
   reason:
     | 'auto-default'
+    | 'auto-array-mic'
     | 'auto-avoid-vb-cable'
     | 'selected'
     | 'selected-by-label'
@@ -97,7 +99,7 @@ export function toAudioOutputDevices(devices: MediaDeviceInfo[]): AudioOutputDev
     if (device.kind !== 'audiooutput' || !device.deviceId || seen.has(device.deviceId)) continue
     seen.add(device.deviceId)
     const label = device.label || ''
-    outputs.push({ deviceId: device.deviceId, label, isVbCable: isVbCableLabel(label) })
+    outputs.push({ deviceId: device.deviceId, label, isVbCable: isVbCableLabel(label), isArrayMic: isArrayMicLabel(label) })
   }
   return outputs
 }
@@ -106,7 +108,9 @@ export function toAudioOutputDevices(devices: MediaDeviceInfo[]): AudioOutputDev
  * Turn the persisted selection plus the current device list into a concrete
  * `setSinkId` value.
  *
- * `auto` is the system default (`sinkId: ''`) — but if the browser's own
+ * `auto` prefers the XVF3800 render endpoint (skipping Chromium's "default" /
+ * "communications" aliases, which share its label). Otherwise it is the system
+ * default (`sinkId: ''`) — but if the browser's own
  * "default" entry is a VB-CABLE endpoint (which would send every appliance sound
  * into the cable), it steps to the first real output instead. An explicit device
  * is matched by id first, then by remembered label (ids rotate when the mic
@@ -128,6 +132,10 @@ export function resolveAudioOutput(
       sinkId: '',
       label: 'System default',
       reason: 'auto-default',
+    }
+    const array = devices.find((device) => device.isArrayMic && device.deviceId !== 'default' && device.deviceId !== 'communications')
+    if (array) {
+      return { sinkId: array.deviceId, label: array.label || 'XVF3800', reason: 'auto-array-mic' }
     }
     const browserDefault = devices.find((device) => device.deviceId === 'default')
     if (browserDefault?.isVbCable) {

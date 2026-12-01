@@ -103,12 +103,8 @@ re-baseline that list. Design and open gaps: `docs/todo-integration-plan.md`.
 After a backend change, use `scripts/restart-dev.ps1` (repo root) rather than
 bouncing `dev.ps1`/`npm run dev` by hand — it stops-then-starts both processes
 scoped to whichever checkout it's run from (safe alongside other worktrees' dev
-servers) and, by default, cycles `invokectl mic off` / `mic on` around the backend
-restart. Do this even for changes that look frontend-only if a backend restart is
-also happening in the same pass: the Invoke's mic feeder has repeatedly kept
-talking to a now-dead backend process after a restart, silently killing mic input
-until someone notices and cycles it by hand — the script makes that the default
-instead of a thing to remember.
+servers). It does not reload an already-open kiosk tab: after a switch-over or a
+change Vite can't hot-apply, reload the kiosk browser too.
 
 ## The contract
 

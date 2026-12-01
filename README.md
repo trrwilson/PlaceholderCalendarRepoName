@@ -139,12 +139,16 @@ The wake detector is a two-way bake-off (`openwakeword` | `azure`), orthogonal t
 the voice provider (`MISSION_CONTROL_WAKE_WORD_PROVIDER` / Settings → "Keyword
 provider").
 
-Independent of that, an **on-device Invoke gate** can be layered in front of the
-selected detector — a loose first stage running on a companion device (the separate
-`ReInvoke2026` repo) that only streams real audio after a candidate, which the
-selected detector then re-checks. **Off by default**; needs
-`MISSION_CONTROL_WAKE_WORD_INVOKE_GATE_HOST=<ip>` and Settings → "On-device audio
-gate". See `docs/wake-word-provider-bakeoff.md`.
+**Audio hardware.** The kiosk's microphone is a Seeed reSpeaker **XVF3800**
+circular array on USB-C, which beamforms and cancels echo on the device; its
+headphone jack feeds the monitor's speakers, so the app plays through the XVF3800
+too. Both pickers in Settings default to it. No mic daemon, feeder or virtual audio
+cable runs. See `docs/audio-pipeline.md`.
+
+The earlier HK Invoke far-field mic (and its optional **on-device Invoke gate**, a
+first wake stage in the separate `ReInvoke2026` repo) is **retired**: the code
+stays, off by default, and needs `MISSION_CONTROL_WAKE_WORD_INVOKE_GATE_HOST` to
+appear at all. See `docs/wake-word-provider-bakeoff.md` for the record.
 
 ### Enabling the eufy camera clip gallery
 

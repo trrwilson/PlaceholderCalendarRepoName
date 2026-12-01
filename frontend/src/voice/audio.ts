@@ -264,8 +264,8 @@ export class MicSource {
             // fights our own dB gain stage (gain.ts) for the level.
             noiseSuppression: false,
             autoGainControl: false,
-            // Device chosen by `useAudioInput` (default: OS pick, or VB-CABLE
-            // when present). See ./audioInput and docs/audio-pipeline.md.
+            // Device chosen by `useAudioInput` (default: the XVF3800 when
+            // present, else the OS pick). See ./audioInput and docs/audio-pipeline.md.
             ...(this.inputDeviceId
               ? { deviceId: this.inputDeviceStrict ? { exact: this.inputDeviceId } : { ideal: this.inputDeviceId } }
               : {}),

@@ -13,6 +13,7 @@ const device = (over: Partial<AudioOutputDevice>): AudioOutputDevice => ({
   deviceId: 'id',
   label: '',
   isVbCable: false,
+  isArrayMic: false,
   ...over,
 })
 
@@ -27,8 +28,8 @@ describe('toAudioOutputDevices', () => {
     ] as unknown as MediaDeviceInfo[]
 
     expect(toAudioOutputDevices(raw)).toEqual([
-      { deviceId: 'spk', label: 'Speakers / Headphones (Realtek Audio)', isVbCable: false },
-      { deviceId: 'cable', label: 'CABLE Input (VB-Audio Virtual Cable)', isVbCable: true },
+      { deviceId: 'spk', label: 'Speakers / Headphones (Realtek Audio)', isVbCable: false, isArrayMic: false },
+      { deviceId: 'cable', label: 'CABLE Input (VB-Audio Virtual Cable)', isVbCable: true, isArrayMic: false },
     ])
   })
 })
@@ -71,6 +72,16 @@ describe('resolveAudioOutput', () => {
       sinkId: '',
       label: 'System default',
       reason: 'auto-default',
+    })
+  })
+
+  it('auto prefers the XVF3800 render endpoint over the default and its aliases', () => {
+    const aliasDefault = device({ deviceId: 'default', label: 'Default - Echo Cancelling Speakerphone (reSpeaker Flex XVF3800 C16K6Ch)', isArrayMic: true })
+    const array = device({ deviceId: 'xvf', label: 'Echo Cancelling Speakerphone (reSpeaker Flex XVF3800 C16K6Ch)', isArrayMic: true })
+    expect(resolveAudioOutput({ mode: 'auto' }, [aliasDefault, spk, cable, array])).toEqual({
+      sinkId: 'xvf',
+      label: 'Echo Cancelling Speakerphone (reSpeaker Flex XVF3800 C16K6Ch)',
+      reason: 'auto-array-mic',
     })
   })
 

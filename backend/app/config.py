@@ -521,6 +521,7 @@ class Settings(BaseSettings):
     )
 
     # -- Wake word: the on-device Invoke gate (additive) ------------------
+    # RETIRED (2026-11): the kiosk mic is now an XVF3800 USB array; kept inert.
     # The ``invoke-gate`` daemon on the Harman Kardon Invoke (``wakeword/`` in
     # the ReInvoke2026 repo) runs a loose first-stage KWS + an audio egress
     # gate. It is NOT a wake provider — it sits *in front of* whichever provider
@@ -541,8 +542,8 @@ class Settings(BaseSettings):
     wake_word_invoke_gate_enabled: bool = False
 
     # -- Voice output: the Wi-Fi speaker path to the Invoke (additive) ----
-    # ON HOLD (2026-09): the Wi-Fi speaker reliability work is tabled and the
-    # kiosk uses Bluetooth for output. Empty ``invoke_speaker_host`` (the
+    # RETIRED (2026-11; on hold since 2026-09): the kiosk plays through its
+    # XVF3800 USB array (docs/audio-pipeline.md). Empty ``invoke_speaker_host`` (the
     # default) is the intended state; the on-device daemon is never auto-started
     # — only an explicit ``invokectl speaker-daemon up`` brings it up.
     # The ``invoke_speaker_daemon.sh`` receiver on the Harman Kardon Invoke

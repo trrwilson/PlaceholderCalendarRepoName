@@ -6,7 +6,8 @@
 # 3. Open a browser window at the kiosk URL with device scale forced to 100%,
 #    so the panel renders 1:1 regardless of the host's Windows display scaling.
 #
-# Configuring the Invoke (voice / Wi-Fi speaker) is deliberately out of scope here.
+# Audio needs no setup here: the XVF3800 USB array is a plain OS device the page
+# picks automatically (docs/audio-pipeline.md). No mic daemon or feeder is started.
 
 param(
     [int]$BackendPort  = 8000,

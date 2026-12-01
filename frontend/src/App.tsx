@@ -893,12 +893,12 @@ function SettingsSheet({
                   {hasMic && <div className="settings-group">
                     <h3>Microphone</h3>
                     <div className="settings-provider-list">
-                      <button className={diagnostics.selection.mode === 'auto' ? 'selected' : ''} aria-pressed={diagnostics.selection.mode === 'auto'} onClick={() => audioInput.choose({ mode: 'auto' })}>Automatic{diagnostics.vbCablePresent ? ' — using VB-CABLE' : ''}</button>
+                      <button className={diagnostics.selection.mode === 'auto' ? 'selected' : ''} aria-pressed={diagnostics.selection.mode === 'auto'} onClick={() => audioInput.choose({ mode: 'auto' })}>Automatic{diagnostics.arrayMicPresent ? ' — using the XVF3800' : ''}</button>
                       {diagnostics.devices.map((device) => (
                         <button key={device.deviceId} className={diagnostics.selection.mode === 'device' && diagnostics.selection.deviceId === device.deviceId ? 'selected' : ''} aria-pressed={diagnostics.selection.mode === 'device' && diagnostics.selection.deviceId === device.deviceId} onClick={() => audioInput.choose({ mode: 'device', deviceId: device.deviceId, label: device.label })}>{device.label || 'Unnamed input'}{device.isVbCable ? ' — VB-CABLE' : ''}</button>
                       ))}
                     </div>
-                    <p className="settings-note">{diagnostics.boundLabel ? `Capturing from “${diagnostics.boundLabel}”. ` : ''}Automatic prefers a VB-CABLE input when present.</p>
+                    <p className="settings-note">{diagnostics.boundLabel ? `Capturing from “${diagnostics.boundLabel}”. ` : ''}Automatic prefers the XVF3800 array mic when present.</p>
                   </div>}
                   {hasSpeaker && <div className="settings-group">
                     <h3>Speaker</h3>
@@ -915,7 +915,7 @@ function SettingsSheet({
                           : outputDiagnostics.invokeStatus.link === 'up'
                             ? `Invoke link is unstable${outputDiagnostics.invokeStatus.sheds ? `, ${outputDiagnostics.invokeStatus.sheds} dropped` : ''}${outputDiagnostics.invokeStatus.reconnects ? `, ${outputDiagnostics.invokeStatus.reconnects} reconnect${outputDiagnostics.invokeStatus.reconnects === 1 ? '' : 's'}` : ''} — playing on the screen too until it settles.`
                             : 'Connecting to the Invoke…')
-                      : `Playing to “${outputDiagnostics.routedLabel}”. The assistant, the listening cue and the timer chime all use this; automatic follows the system default and steps off a VB-CABLE default.`}</p>
+                      : `Playing to “${outputDiagnostics.routedLabel}”. The assistant, the listening cue and the timer chime all use this; automatic prefers the XVF3800, whose headphone jack feeds the monitor’s speakers.`}</p>
                   </div>}
                 </div>}
               </div>}

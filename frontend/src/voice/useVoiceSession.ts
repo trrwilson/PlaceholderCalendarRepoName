@@ -88,8 +88,8 @@ const SPEECH_LEVEL_CEILING = 0.25
  * ride out a mid-sentence pause. */
 const SILENCE_HOLD_MS = 700
 /** `SPEECH_RMS_FLOOR` assumes the room goes quieter than a voice between
- * phrases. The kiosk's VB-CABLE feed from the Invoke far-field mic does not — its
- * noise floor sits around 0.015–0.02 RMS, above both the absolute floor and
+ * phrases. The kiosk's former VB-CABLE feed from the Invoke far-field mic did not — its
+ * noise floor sat around 0.015–0.02 RMS, above both the absolute floor and
  * `speechLevel * SPEECH_LEVEL_FRACTION`. So once speech had been heard the
  * "still talking?" gate never dropped back under the incoming level, `lastVoiceAt`
  * was refreshed on every frame, and the turn only ever ended at `MAX_LISTEN_MS`

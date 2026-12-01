@@ -7,15 +7,11 @@
 # backend/frontend directories, so it's safe to run alongside other worktrees'
 # dev servers on the same machine.
 #
-# Cycles the Invoke's mic feeder (`invokectl mic off` / `mic on`) around the
-# backend restart by default — a backend restart has repeatedly left the feeder
-# talking to a now-dead backend process, silently killing mic input until someone
-# notices and cycles it by hand. Pass -SkipMic to leave the mic alone (e.g. this
-# machine has no Invoke configured).
+# The microphone is the XVF3800 USB array, a plain OS audio device: there is no mic
+# daemon or feeder to cycle around the restart.
 #
 # Usage (from anywhere):
 #   C:\...\PlaceholderCalendarRepoName\scripts\restart-dev.ps1
-#   C:\...\PlaceholderCalendarRepoName\scripts\restart-dev.ps1 -SkipMic
 #   C:\...\PlaceholderCalendarRepoName\scripts\restart-dev.ps1 -BackendPort 8000 -FrontendPort 5188
 #
 # Each port is auto-detected from whatever's currently listening (so it comes back
@@ -24,17 +20,13 @@
 
 param(
     [int]$BackendPort = 8000,
-    [int]$FrontendPort = 5173,
-    [switch]$SkipMic
+    [int]$FrontendPort = 5173
 )
 
 $ErrorActionPreference = 'Stop'
 $repo      = Split-Path -Parent $PSScriptRoot
 $backend   = Join-Path $repo 'backend'
 $frontend  = Join-Path $repo 'frontend'
-# ReInvoke2026 is a separate sibling repo; not every checkout of this repo has it
-# (or an Invoke to control), so its absence is a warning, never a hard failure.
-$invokectl = 'C:\Users\trrwi\source\repos\ReInvoke2026\invoke\invokectl.ps1'
 
 function Write-Step($msg) { Write-Host "==> $msg" -ForegroundColor Cyan }
 
@@ -66,29 +58,6 @@ function Wait-ForPortFree {
         Start-Sleep -Milliseconds 300
     }
     Write-Warning "port $Port still busy after ${TimeoutSec}s — the fresh process may pick a different port"
-}
-
-function Wait-ForHttp {
-    param([string]$Url, [int]$TimeoutSec = 30)
-    $deadline = (Get-Date).AddSeconds($TimeoutSec)
-    while ((Get-Date) -lt $deadline) {
-        try { Invoke-WebRequest -Uri $Url -UseBasicParsing -TimeoutSec 3 | Out-Null; return $true }
-        catch { if ($_.Exception.Response) { return $true } }
-        Start-Sleep -Milliseconds 500
-    }
-    return $false
-}
-
-# --- mic off (before the bounce) --------------------------------------------
-
-if (-not $SkipMic) {
-    if (Test-Path $invokectl) {
-        Write-Step "invokectl mic off"
-        try { & $invokectl mic off } catch { Write-Warning "invokectl mic off failed: $_" }
-    } else {
-        Write-Warning "invokectl not found at $invokectl — skipping the mic cycle (-SkipMic silences this warning)"
-        $SkipMic = $true
-    }
 }
 
 # --- backend -----------------------------------------------------------------
@@ -130,21 +99,6 @@ Write-Step "Starting a fresh frontend on port $FrontendPort"
 Start-Process -FilePath 'cmd.exe' `
     -ArgumentList '/k', 'npm', 'run', 'dev', '--', '--port', $FrontendPort, '--strictPort' `
     -WorkingDirectory $frontend
-
-# --- mic on (after the backend is back) ---------------------------------------
-
-if (-not $SkipMic) {
-    Write-Step "Waiting for the backend before re-enabling the mic"
-    # /api/privacy (not /api/calendar): a plain in-memory read with no upstream
-    # provider round-trip, so it can't read as "still down" just because Graph is
-    # slow to answer the calendar snapshot.
-    if (Wait-ForHttp -Url "http://localhost:$BackendPort/api/privacy" -TimeoutSec 30) {
-        Write-Step "invokectl mic on"
-        try { & $invokectl mic on } catch { Write-Warning "invokectl mic on failed: $_" }
-    } else {
-        Write-Warning "backend didn't answer in time — run 'invokectl mic on' by hand once it's up"
-    }
-}
 
 Write-Host ""
 Write-Host "Restarted. Backend: http://localhost:$BackendPort  Frontend: http://localhost:$FrontendPort" -ForegroundColor Green

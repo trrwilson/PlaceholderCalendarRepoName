@@ -139,10 +139,12 @@ backend degrades silently to push-to-talk, which is always independent of all of
     Speech SDK (optional `.[azure-wake]` extra). Spotting is still on-device (no key,
     no network) but the audio reaches our backend — a deliberate exception at the same
     trust boundary as the voice relay.
-- **On-device Invoke gate — additive, not a provider** (`invoke_gate_enabled`, default
-  off; needs `MISSION_CONTROL_WAKE_WORD_INVOKE_GATE_HOST`). A loose first stage
-  running on a companion device (separate `ReInvoke2026` repo) that gates whichever
-  provider is selected; an activation needs the gate *and* the detector to agree.
+- **Kiosk audio is a Seeed XVF3800 USB array** (mic + the speaker path, via its
+  headphone jack to the monitor). No daemons, feeders or VB-CABLE — don't add any;
+  the browser's one `getUserMedia` stream and `setSinkId` are the whole audio I/O.
+- **The HK Invoke is retired** (2026-11). Its on-device wake gate
+  (`invoke_gate_enabled`) and Wi-Fi speaker stay in the code, off by default and
+  hidden unless a host is configured. Don't build on them.
 - **One microphone, one gain.** `audio.ts` `MicSource` is reference-counted (one
   `getUserMedia` + `AudioContext` + worklet, many listeners). Wake word and
   push-to-talk are both just listeners — never open a second mic stack, never put a

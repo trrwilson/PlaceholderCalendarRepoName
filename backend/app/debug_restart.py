@@ -2,8 +2,7 @@
 
 Spawns ``scripts/restart-dev.ps1``, the same stop-then-start dance a developer
 already runs by hand: it bounces this backend process, the frontend Vite dev
-server, and (best-effort — see the script's own comments) cycles the Invoke's
-mic feeder around the bounce. Detached so it outlives the very backend process
+server. Detached so it outlives the very backend process
 it is about to kill; ``api.py`` only reaches this when
 ``Settings.host_local_display`` asserts the backend is colocated with the
 kiosk it would be restarting.

@@ -1,16 +1,16 @@
 // Which microphone the shared capture pipeline opens.
 //
 // `MicSource` (`./audio`) still owns exactly one `getUserMedia` stream — this
-// module only decides which input device that stream asks for. The kiosk box has
-// more than one: the physical far-field mic, and — when a recovered HK Invoke
-// speaker is bridged in over VB-CABLE — a virtual "CABLE Output" device carrying
-// that feed. See docs/audio-pipeline.md.
+// module only decides which input device that stream asks for. The kiosk's
+// microphone is a Seeed reSpeaker XVF3800 circular array on USB-C, which does its
+// own beamforming and echo cancellation. Other inputs (a webcam mic, a leftover
+// VB-CABLE virtual device) may also be present. See docs/audio-pipeline.md.
 //
 // The choice is per-browser (it is a property of the machine, like the wake-word
 // on/off switch — docs/audio-pipeline.md, "Per-browser localStorage switches"),
 // stored under `AUDIO_INPUT_PREF_KEY`. "auto" — the default, and the value for a
-// kiosk that has never been touched — prefers a VB-CABLE input when one is
-// present and otherwise lets the OS pick.
+// kiosk that has never been touched — prefers the XVF3800 when it is present and
+// otherwise lets the OS pick. It never auto-selects a VB-CABLE virtual input.
 
 /** localStorage key holding the microphone choice: `"auto"` or a JSON `{deviceId,label}`. */
 export const AUDIO_INPUT_PREF_KEY = 'mission-control.audio-input'
@@ -25,12 +25,22 @@ export function isVbCableLabel(label: string): boolean {
   return VB_CABLE_PATTERN.test(label)
 }
 
+// The XVF3800 enumerates as "Echo Cancelling Speakerphone (reSpeaker Flex XVF3800
+// C16K6Ch)" for both its capture and render endpoints.
+const ARRAY_MIC_PATTERN = /xvf3800|respeaker/i
+
+/** True when a device label is the kiosk's XVF3800 array (capture or render side). */
+export function isArrayMicLabel(label: string): boolean {
+  return ARRAY_MIC_PATTERN.test(label)
+}
+
 /** One selectable microphone, distilled from `MediaDeviceInfo`. */
 export interface AudioInputDevice {
   deviceId: string
   /** Empty until the page has held a `getUserMedia` grant at least once. */
   label: string
   isVbCable: boolean
+  isArrayMic: boolean
 }
 
 /** The persisted microphone choice. */
@@ -47,7 +57,7 @@ export interface ResolvedAudioInput {
   strict: boolean
   /** Human-readable summary, for diagnostics and logs. */
   label: string
-  reason: 'auto-vb-cable' | 'auto-default' | 'selected' | 'selected-by-label' | 'selected-missing'
+  reason: 'auto-array-mic' | 'auto-default' | 'selected' | 'selected-by-label' | 'selected-missing'
 }
 
 /** Read the microphone choice from localStorage; `auto` when unset or unreadable. */
@@ -91,7 +101,7 @@ export function toAudioInputDevices(devices: MediaDeviceInfo[]): AudioInputDevic
     if (device.kind !== 'audioinput' || !device.deviceId || seen.has(device.deviceId)) continue
     seen.add(device.deviceId)
     const label = device.label || ''
-    inputs.push({ deviceId: device.deviceId, label, isVbCable: isVbCableLabel(label) })
+    inputs.push({ deviceId: device.deviceId, label, isVbCable: isVbCableLabel(label), isArrayMic: isArrayMicLabel(label) })
   }
   return inputs
 }
@@ -100,9 +110,8 @@ export function toAudioInputDevices(devices: MediaDeviceInfo[]): AudioInputDevic
  * Turn the persisted selection plus the current device list into a concrete
  * `getUserMedia` request.
  *
- * `auto` prefers a VB-CABLE input (by label — so it only takes effect once the
- * page has held a mic grant and labels are readable) and otherwise defers to the
- * OS. An explicit device is matched by id first, then by remembered label
+ * `auto` prefers the XVF3800 (by label — so it only takes effect once the page
+ * has held a mic grant and labels are readable) and otherwise defers to the OS. An explicit device is matched by id first, then by remembered label
  * (deviceIds rotate when the mic permission is reset or the device is replugged);
  * if it is genuinely absent the request is still made strictly, so a
  * misconfiguration surfaces as a mic error rather than a silently wrong capture.
@@ -112,13 +121,13 @@ export function resolveAudioInput(
   devices: AudioInputDevice[],
 ): ResolvedAudioInput {
   if (selection.mode === 'auto') {
-    const cable = devices.find((device) => device.isVbCable)
-    if (cable) {
+    const array = devices.find((device) => device.isArrayMic)
+    if (array) {
       return {
-        deviceId: cable.deviceId,
+        deviceId: array.deviceId,
         strict: false,
-        label: cable.label || 'VB-CABLE',
-        reason: 'auto-vb-cable',
+        label: array.label || 'XVF3800',
+        reason: 'auto-array-mic',
       }
     }
     return { deviceId: null, strict: false, label: 'System default', reason: 'auto-default' }

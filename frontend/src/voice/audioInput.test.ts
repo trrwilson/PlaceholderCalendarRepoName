@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 import {
   AUDIO_INPUT_PREF_KEY,
+  isArrayMicLabel,
   isVbCableLabel,
   readAudioInputSelection,
   resolveAudioInput,
@@ -14,7 +15,16 @@ const device = (over: Partial<AudioInputDevice>): AudioInputDevice => ({
   deviceId: 'id',
   label: '',
   isVbCable: false,
+  isArrayMic: false,
   ...over,
+})
+
+describe('isArrayMicLabel', () => {
+  it('recognises the XVF3800 on both its capture and render endpoints', () => {
+    expect(isArrayMicLabel('Echo Cancelling Speakerphone (reSpeaker Flex XVF3800 C16K6Ch)')).toBe(true)
+    expect(isArrayMicLabel('Microphone (3- USB Microphone)')).toBe(false)
+    expect(isArrayMicLabel('CABLE Output (VB-Audio Virtual Cable)')).toBe(false)
+  })
 })
 
 describe('isVbCableLabel', () => {
@@ -51,8 +61,8 @@ describe('toAudioInputDevices', () => {
     const inputs = toAudioInputDevices(raw)
 
     expect(inputs).toEqual([
-      { deviceId: 'mic', label: 'Microphone Array', isVbCable: false },
-      { deviceId: 'cable', label: 'CABLE Output (VB-Audio Virtual Cable)', isVbCable: true },
+      { deviceId: 'mic', label: 'Microphone Array', isVbCable: false, isArrayMic: false },
+      { deviceId: 'cable', label: 'CABLE Output (VB-Audio Virtual Cable)', isVbCable: true, isArrayMic: false },
     ])
   })
 })
@@ -88,16 +98,18 @@ describe('resolveAudioInput', () => {
   const mic = device({ deviceId: 'mic', label: 'Microphone Array' })
   const cable = device({ deviceId: 'cable', label: 'CABLE Output (VB-Audio Virtual Cable)', isVbCable: true })
 
-  it('auto prefers a present VB-CABLE input, best-effort', () => {
-    expect(resolveAudioInput({ mode: 'auto' }, [mic, cable])).toMatchObject({
-      deviceId: 'cable',
+  const array = device({ deviceId: 'xvf', label: 'Echo Cancelling Speakerphone (reSpeaker Flex XVF3800 C16K6Ch)', isArrayMic: true })
+
+  it('auto prefers the XVF3800 array, best-effort', () => {
+    expect(resolveAudioInput({ mode: 'auto' }, [mic, cable, array])).toMatchObject({
+      deviceId: 'xvf',
       strict: false,
-      reason: 'auto-vb-cable',
+      reason: 'auto-array-mic',
     })
   })
 
-  it('auto defers to the OS when no VB-CABLE is present', () => {
-    expect(resolveAudioInput({ mode: 'auto' }, [mic])).toMatchObject({
+  it('auto never picks a VB-CABLE input — without the array it defers to the OS', () => {
+    expect(resolveAudioInput({ mode: 'auto' }, [mic, cable])).toMatchObject({
       deviceId: null,
       strict: false,
       reason: 'auto-default',

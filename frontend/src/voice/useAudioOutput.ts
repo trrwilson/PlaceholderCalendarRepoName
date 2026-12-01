@@ -22,8 +22,8 @@ export interface AudioOutputDiagnostics {
   devices: AudioOutputDevice[]
   /** The persisted choice: automatic, a specific device, or the Invoke. */
   selection: AudioOutputSelection
-  /** A VB-CABLE render endpoint is currently present in the list. */
-  vbCablePresent: boolean
+  /** The XVF3800 render endpoint is currently present in the list. */
+  arrayMicPresent: boolean
   /** Human-readable summary of what playout is routed to right now. */
   routedLabel: string
   /** Live link state from `speakerOut` while routed to the Invoke. */
@@ -116,7 +116,7 @@ export function useAudioOutput({
     invokeAvailable,
     devices,
     selection: effective,
-    vbCablePresent: devices.some((device) => device.isVbCable),
+    arrayMicPresent: devices.some((device) => device.isArrayMic),
     routedLabel,
     invokeStatus,
   }

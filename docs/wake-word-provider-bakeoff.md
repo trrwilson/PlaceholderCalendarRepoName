@@ -1,6 +1,6 @@
 ---
 status: historical
-summary: openWakeWord vs Azure .table, the Invoke gate, and the recall-eval harness.
+summary: openWakeWord vs Azure .table, the (retired) Invoke gate, and the recall-eval harness.
 ---
 
 # Wake-word provider bake-off
@@ -18,6 +18,10 @@ The choice is orthogonal to which conversational provider then handles the turn.
 | Degrades to push-to-talk when | ONNX assets or `onnxruntime-web` missing | SDK not installed, `.table` missing, or the socket is refused |
 
 ## The on-device Invoke gate (additive — not a provider)
+
+> **Retired (2026-11).** The kiosk's mic is now a Seeed XVF3800 USB array with no
+> daemons in the path (`docs/audio-pipeline.md`). The gate code remains, off by
+> default; this section is the record.
 
 Independent of which of the two providers is selected, the **Invoke gate** can be
 layered *in front* of it. It is the recipient side of the on-device gate

@@ -44,7 +44,7 @@ the *shape*: one device, one gain, one output bus, and which knob owns what.
 ## The capture chain
 
 ```
-USB microphone / VB-CABLE virtual input   <- chosen by useAudioInput (see below)
+XVF3800 USB array (or OS default)        <- chosen by useAudioInput (see below)
   -> getUserMedia({ channelCount: 1, echoCancellation: true,
                     noiseSuppression: false, autoGainControl: false,
                     deviceId?: { exact | ideal } })
@@ -71,24 +71,48 @@ The `getUserMedia` constraints are deliberate and each has a reason:
 
 ## Input device selection
 
-The kiosk box has more than one audio input — the physical far-field mic, and,
-when a recovered HK Invoke speaker is bridged in, a **VB-CABLE** virtual "CABLE
-Output" device carrying that feed. `useAudioInput`
+## The kiosk's audio hardware
+
+- **Microphone and speaker path: a Seeed reSpeaker XVF3800 circular array**
+  (USB-C, directly into `sartra-server`). Windows sees it as "Echo Cancelling
+  Speakerphone (reSpeaker Flex XVF3800 C16K6Ch)" for both capture and render.
+  It beamforms and cancels echo on the device, using what is played *through it*
+  as the echo reference.
+- **The XVF3800's headphone jack feeds the monitor's speakers.** So the appliance
+  plays to the XVF3800's render endpoint, never straight to the monitor's own
+  HDMI/DP audio: that keeps the array's echo reference identical to what the room
+  hears.
+- **No daemons, no virtual cables.** Nothing runs alongside the browser to carry
+  audio: no feeder, no gate daemon, no VB-CABLE. The HK Invoke far-field
+  mic/speaker this replaced (bridged in over VB-CABLE by the `ReInvoke2026` feeder)
+  is **retired** (2026-11): its scheduled tasks on the kiosk are disabled, and its
+  integration code stays in the repo inert (every Invoke setting defaults off). The
+  VB-CABLE driver may still be installed; nothing selects it.
+- Browser `echoCancellation` is still requested on top of the device's own AEC.
+  If replies clip the start of a barge-in or sound pumped, try it off before
+  touching gain.
+
+## Input device selection
+
+The kiosk box can have more than one audio input — the XVF3800, a webcam mic, a
+leftover VB-CABLE "CABLE Output". `useAudioInput`
 (`frontend/src/voice/useAudioInput.ts`) owns the choice of which one the single
 `MicSource` stream opens; `voice/audioInput.ts` holds the pure logic.
 
 - **The choice is per-browser**, stored in `localStorage['mission-control.audio-input']`
   as `"auto"` or `{deviceId,label}` — a property of the machine, exactly like the
   wake-word on/off switch. There is no backend setting.
-- **`auto` (the default) prefers a VB-CABLE input** when `enumerateDevices()`
-  reports one, matched by label (`isVbCableLabel`), and otherwise lets the OS
-  pick. Because the match is on the label, and labels are only readable once the
-  page has held a mic grant, a cold boot opens the OS default for the first
-  stream and then re-acquires onto VB-CABLE within that first stream cycle. On a
+- **`auto` (the default) prefers the XVF3800** when `enumerateDevices()`
+  reports it, matched by label (`isArrayMicLabel`: "XVF3800" / "reSpeaker"), and
+  otherwise lets the OS pick. It never selects a VB-CABLE input. Because the match
+  is on the label, and labels are only readable once the page has held a mic
+  grant, a cold boot opens the OS default for the first stream and then
+  re-acquires onto the XVF3800 within that first stream cycle. Setting the
+  XVF3800 as the Windows default recording device avoids even that. On a
   kiosk that runs continuously this settles in the first minute.
 - **An explicit pick is requested strictly** (`deviceId: { exact }`): if that
   device is absent the capture fails with a mic error rather than silently
-  recording a different microphone. `auto`'s VB-CABLE preference is best-effort
+  recording a different microphone. `auto`'s XVF3800 preference is best-effort
   (`{ ideal }`). Selection resolves by id first, then by remembered label
   (deviceIds rotate when the mic permission is reset or the device is replugged).
 - **`MicSource.setInputDeviceId()` is the only path** from the choice to
@@ -98,22 +122,6 @@ Output" device carrying that feed. `useAudioInput`
   device so a kiosk operator can confirm what is actually being captured.
 - **Settings → Microphone** lists the inputs and the Automatic option (shown when
   voice or wake word is available). No UI when `enumerateDevices` is unavailable.
-
-### The VB-CABLE input can be gated upstream (the on-device Invoke gate)
-
-Nothing in the capture chain changes, but the bytes on "CABLE Output" are no
-longer necessarily continuous. When the additive Invoke gate is on
-(`invoke_gate_enabled`, default off — see `docs/wake-word-provider-bakeoff.md`),
-the on-device `invoke-gate` daemon on the Invoke only streams real room audio
-after a candidate; between activations the Windows feeder (in the separate
-`ReInvoke2026` repo, `wakeword/feeder/invoke_gate_feeder.py`) writes **synthesised
-digital silence** to "CABLE Input". So "CABLE Output" stays a valid, running,
-silent input — `MicSource` sees an unbroken stream of zero samples, the selected
-wake detector (openWakeWord / Azure) scores ~0, and no turn starts. On an
-activation the daemon prefixes a ~2 s preroll burst; the feeder re-primes its
-resampler from it. With the gate **off** the feed is continuous as before.
-`MicSource` / `useAudioInput` need no changes — this is entirely upstream of the
-kiosk.
 
 ## Gain: the one knob, and what must not compete with it
 
@@ -164,8 +172,8 @@ Two consequences worth knowing:
 ### The end-of-speech gate adapts to a noisy far-field feed
 
 `SPEECH_RMS_FLOOR` is an absolute "below this is never speech" floor, and it
-assumes the room goes quieter than a voice between phrases. The kiosk's VB-CABLE
-feed from the Invoke far-field mic does not — its noise floor sits around
+assumes the room goes quieter than a voice between phrases. The kiosk's former
+VB-CABLE feed from the Invoke far-field mic did not — its noise floor sat around
 0.015–0.02 RMS (the same fact that drove `WAKE_CONTENT_RMS` on the wake path). So
 once speech had been heard the "still talking?" gate never fell back under the
 incoming level, the silence clock was refreshed every frame, and a turn only ever
@@ -180,8 +188,9 @@ lifts both the first-arm gate and the end-of-speech floor to
 turn begun with no leading pause, is unchanged — the sample stays unset and the
 absolute floors apply as before. It is a floor, not a full VAD: a room whose
 noise reaches a speaking level is past what this or any single-mic gate can
-separate, and wants the on-device Invoke gate (digital silence between
-activations) instead.
+separate. (With the XVF3800's on-device beamforming and noise handling the
+sampled floor is expected to sit well below the Invoke's; the adaptation stays as
+a safety net and costs nothing on a clean feed.)
 
 ### What the gain still legitimately affects
 
@@ -253,11 +262,12 @@ arrives slower than real time leaves a gap and logs an underrun.
 ## Output device selection
 
 The appliance's own sounds — the assistant reply, the listening cue, the timer
-chime — can go three ways: the system default speaker, a specific local output
-device, or a **recovered HK Invoke over Wi-Fi**. The third is **on hold as of
-2026-09** (see the callout under "The Invoke over Wi-Fi" below) — the kiosk uses
-Bluetooth for output, `invoke_speaker_host` is empty by default, and the picker
-only offers the option when a host is explicitly configured. `voice/audioOutput.ts` +
+chime — go to the **XVF3800's render endpoint** on the kiosk (its headphone jack
+feeds the monitor's speakers; see **The kiosk's audio hardware**). In general they
+can go to the system default speaker, a specific local output device, or a
+recovered HK Invoke over Wi-Fi. The Invoke is **retired** (2026-11) —
+`invoke_speaker_host` is empty by default and the picker only offers it when a
+host is explicitly configured. `voice/audioOutput.ts` +
 `voice/useAudioOutput.ts` are the mirror of the input pair; the choice is
 per-browser (a property of the machine, like the microphone choice), stored under
 `localStorage['mission-control.audio-output']` as `"auto"` (default),
@@ -270,23 +280,25 @@ reports whether an Invoke host is configured (`invoke_speaker_configured` on
 
 The loopback's far end is a bare `<audio>` element. Chromium routes a
 peer-connection `<audio>` with no explicit sink to the output endpoint *paired
-with the active capture device* (same `groupId`) — not the system default. On
-the kiosk the capture device is a VB-CABLE input, whose paired endpoint is the
-VB-CABLE *output*, so without intervention every reply, cue and chime is played
-straight back into the virtual cable and never heard.
+with the active capture device* (same `groupId`) — not the system default. When
+the capture device has no real speaker behind it (historically a VB-CABLE input,
+whose paired endpoint is the cable's own *output*) every reply, cue and chime
+disappears, so the sink is always set explicitly.
 
 `voice/outputSink.ts` holds the chosen sink id and `aecPlayback.ts` calls
 `element.setSinkId()` with it (re-applied on change). An explicit `setSinkId` —
-`''` (system default) included — overrides the pairing. `auto` (the default) is
-the system default output stated explicitly, and steps off a default that is
-itself a VB-CABLE endpoint. `setSinkId` is unavailable in jsdom and Safari; there
+`''` (system default) included — overrides the pairing. `auto` (the default)
+prefers the XVF3800 render endpoint (by label, skipping Chromium's `default` /
+`communications` aliases); without one it is the system default output stated
+explicitly, stepping off a default that is itself a VB-CABLE endpoint. `setSinkId` is unavailable in jsdom and Safari; there
 a device selection is inert and playout follows the default.
 
 ### The Invoke over Wi-Fi (`"invoke"`)
 
-> **Status: on hold (2026-09).** The reliability investigation into this path
-> (periodic Wi-Fi-scan choppiness, half-open-socket wedges — see the reliability
-> notes below) is tabled. The kiosk now plays its output over **Bluetooth**.
+> **Status: retired (2026-11).** The kiosk's audio is the XVF3800 (see **The
+> kiosk's audio hardware**); the Invoke's scheduled tasks on the kiosk are
+> disabled. Kept as the record of the integration, which stays in the code
+> inert. (Before that it was on hold from 2026-09, with output over Bluetooth.)
 > `invoke_speaker_host` is empty by default; the on-device
 > `invoke_speaker_daemon.sh` is started **only** by an explicit
 > `invokectl speaker-daemon up` (the ReInvoke2026 host-side watcher no longer
@@ -364,7 +376,7 @@ and `GET /api/voice/wake-config`.
 | `GEMINI_VOICE`, `AZURE_*_VOICE` | — | Reply timbre, per provider. |
 | `VOICE_DEBUG_CAPTURE_ENABLED` / `_DIR` / `_KEEP` | on / `voice-captures` / `10` | On-disk WAV captures of provider input. |
 | `TIMER_ALARM_MAX_RING_SECONDS` | `300` | How long the chime loops. |
-| `INVOKE_SPEAKER_HOST` / `_AUDIO_PORT` | `""` / `5006` | Wi-Fi speaker output target. **Path on hold (2026-09) — leave empty.** Empty ⇒ falls back to `WAKE_WORD_INVOKE_GATE_HOST`; still empty ⇒ Settings omits the "Invoke (Wi-Fi)" speaker option. Setting it also needs a manual `invokectl speaker-daemon up`. |
+| `INVOKE_SPEAKER_HOST` / `_AUDIO_PORT` | `""` / `5006` | Wi-Fi speaker output target. **Invoke retired (2026-11) — leave empty.** Empty ⇒ falls back to `WAKE_WORD_INVOKE_GATE_HOST`; still empty ⇒ Settings omits the "Invoke (Wi-Fi)" speaker option. Setting it also needs a manual `invokectl speaker-daemon up`. |
 | `INVOKE_SPEAKER_DRIFT_PPM` | `0` | Open-loop drift slip for the speaker stream (positive ⇒ the Invoke DAC runs fast). |
 | `INVOKE_SPEAKER_CODEC` | `s16` | ReInvoke2026 Phase-1b wire codec on `:5006`: `s16` (S16LE/48k/2ch, half the bytes) / `g711u` (µ-law) / `raw` (S32LE). No handshake — MUST equal the daemon's `SPK_CODEC`, `invokectl`'s `speaker_codec`, and the feeder's `--codec`, or playback is slow and garbled. |
 
@@ -398,21 +410,21 @@ kiosk UI, by design.
 | `voice.debug.count` | In-browser capture ring size (default 10). |
 | `wake.debug` = `off` | Silences the wake peak-score line. |
 | `mission-control.wake-word` | The user's wake-word on/off choice. |
-| `mission-control.audio-input` | The microphone device choice: `"auto"` (default, prefers VB-CABLE) or `{deviceId,label}`. See **Input device selection**. |
-| `mission-control.audio-output` | The speaker choice: `"auto"` (default, system default, avoids a VB-CABLE default), `{deviceId,label}`, or `"invoke"` (stream to the Invoke over Wi-Fi). See **Output device selection**. |
+| `mission-control.audio-input` | The microphone device choice: `"auto"` (default, prefers the XVF3800) or `{deviceId,label}`. See **Input device selection**. |
+| `mission-control.audio-output` | The speaker choice: `"auto"` (default, prefers the XVF3800; else the system default, avoiding a VB-CABLE default), `{deviceId,label}`, or `"invoke"` (stream to the Invoke over Wi-Fi). See **Output device selection**. |
 
 ## Module map
 
 | File | Responsibility |
 | --- | --- |
 | `voice/audio.ts` | `MicSource` (the one device + the one gain stage), `MicCapture` (per-turn adapter), `AudioSink` (the output bus) |
-| `voice/audioInput.ts` | Pure microphone-choice logic: VB-CABLE detection, the persisted selection, resolve-to-`getUserMedia` |
+| `voice/audioInput.ts` | Pure microphone-choice logic: XVF3800 / VB-CABLE label detection, the persisted selection, resolve-to-`getUserMedia` |
 | `voice/useAudioInput.ts` | Enumerates inputs, keeps the list fresh, pushes the resolved device to `MicSource` |
 | `voice/gain.ts` | `InputGain`, `dbToLinear`, `atReferenceGain`, the reference gain |
 | `voice/pcm.ts` | Format and rate conversion only — PCM16 to/from Float32, downsample, resample, WAV. No gain, no device, no rate assumptions |
 | `voice/aecPlayback.ts` | The echo-cancelled output bus; `setSinkId` on the playout element; the network-speaker tap fork + local mute |
 | `voice/outputSink.ts` | The one owner of the output sink id; notifies live playout elements |
-| `voice/audioOutput.ts` | Pure speaker-choice logic: the persisted selection (`auto` / device / `invoke`), resolve-to-`setSinkId`, VB-CABLE avoidance |
+| `voice/audioOutput.ts` | Pure speaker-choice logic: the persisted selection (`auto` / device / `invoke`), resolve-to-`setSinkId`, XVF3800 preference, VB-CABLE avoidance |
 | `voice/useAudioOutput.ts` | Enumerates outputs, keeps the list fresh; pushes a device pick to `outputSink` and an `invoke` pick to `speakerOut` |
 | `voice/speakerOut.ts` | `SpeakerOut`: the `WS /api/voice/speaker` client, tap fan-in, local-mute signal |
 | `voice/speakerMix.ts` | `SpeakerMixer`: sums the output-context taps into one mono 48 kHz PCM16 stream |
@@ -448,7 +460,9 @@ kiosk UI, by design.
   worker capturing mic + WASAPI render loopback as the reference over
   `WS /api/voice/capture`, with `MISSION_CONTROL_VOICE_AEC_ENABLED` as the off
   switch for a hardware-AEC microphone. Neither the worker nor that setting
-  exists yet.
+  exists yet. With the XVF3800 this gap largely closes on its own: anything
+  Windows plays *through the array* is its echo reference, whichever process
+  played it — only audio sent to a different output escapes it.
 - **The wake model's ONNX feature maths is unvalidated on hardware.** See
   `wake-word-plan.md`.
 - **No automated acoustic test.** Everything above is unit-tested at the seams
@@ -460,8 +474,9 @@ kiosk UI, by design.
   per-block with a linear resampler for the rare non-48 kHz output context, which
   can add faint artefacts there — 48 kHz hardware (the norm) is a clean
   pass-through.
-- **This path is on hold (2026-09).** The remaining reliability items below were
-  not worth chasing further; the kiosk moved to Bluetooth output. Kept here as
+- **This path is retired (2026-11; on hold since 2026-09).** The remaining
+  reliability items below were not worth chasing further; the kiosk moved to the
+  XVF3800. Kept here as
   the record if it is ever picked back up.
 - **The MC → daemon speaker path is hardware-proven end to end** as of
   2026-09-09: `s16` on every end (MC `INVOKE_SPEAKER_CODEC`, `invokectl`

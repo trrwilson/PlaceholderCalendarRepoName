@@ -20,13 +20,14 @@
 //
 // The far-end `<audio>` element is bound to the selected output device via
 // `setSinkId` (see ./outputSink). Chromium otherwise routes a peer-connection
-// `<audio>` to the endpoint paired with the active capture device — which on the
-// kiosk is the VB-CABLE input, so the reply would play back into the cable and
-// never be heard. An explicit `setSinkId`, `''` included, overrides that.
+// `<audio>` to the endpoint paired with the active capture device rather than the
+// chosen speaker (historically a VB-CABLE input, which swallowed every reply). An
+// explicit `setSinkId`, `''` included, overrides that. On the kiosk the chosen
+// sink is the XVF3800, which also uses it as the echo-cancellation reference.
 //
 // An optional `SpeakerTap` (speakerOut.ts) forks the same bus to the Wi-Fi
 // speaker path: the caller's audio is tapped *before* the local mute, so it can
-// stream to the Invoke while the local playout is silenced (`onRouted`). See
+// stream to the (retired) Invoke while the local playout is silenced (`onRouted`). See
 // docs/audio-pipeline.md, "Output device selection".
 //
 // Ref: https://focused.io/lab/echo-cancellation-with-web-audio-api-and-chromium

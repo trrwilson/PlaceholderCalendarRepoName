@@ -17,8 +17,8 @@ export interface AudioInputDiagnostics {
   devices: AudioInputDevice[]
   /** The persisted choice: automatic, or a specific device. */
   selection: AudioInputSelection
-  /** A VB-CABLE capture endpoint is currently present. */
-  vbCablePresent: boolean
+  /** The XVF3800 array mic is currently present. */
+  arrayMicPresent: boolean
   /** What the shared mic is actually bound to right now (null before the first stream). */
   boundLabel: string | null
 }
@@ -33,7 +33,7 @@ const NO_DEVICES: AudioInputDevice[] = []
  * still be listening on the shared stream (mirrors `useVoiceConfig`'s gain push).
  *
  * `choose` persists the selection per-browser (`AUDIO_INPUT_PREF_KEY`). The
- * default, `{ mode: 'auto' }`, prefers a VB-CABLE input when one is present.
+ * default, `{ mode: 'auto' }`, prefers the XVF3800 array mic when present.
  */
 export function useAudioInput() {
   const [devices, setDevices] = useState<AudioInputDevice[]>(NO_DEVICES)
@@ -87,7 +87,7 @@ export function useAudioInput() {
     available,
     devices,
     selection,
-    vbCablePresent: devices.some((device) => device.isVbCable),
+    arrayMicPresent: devices.some((device) => device.isArrayMic),
     boundLabel,
   }
 

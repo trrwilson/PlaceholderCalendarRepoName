@@ -5,9 +5,10 @@
 // plays a loopback `RTCPeerConnection` stream through a bare `<audio>` element.
 // Chromium routes a peer-connection `<audio>` with no explicit sink to the
 // output endpoint *paired with the active capture device* (same `groupId`), not
-// to the system default. On the kiosk the capture device is a VB-CABLE input, so
-// without an explicit `setSinkId` the reply audio is played straight back into
-// the virtual cable and is never heard. See docs/audio-pipeline.md → Output.
+// to the system default. When the capture device has no real speaker of its own
+// (historically a VB-CABLE input) the reply is never heard, so the sink is always
+// set explicitly. On the kiosk it is the XVF3800's render endpoint, which feeds the
+// monitor over the headphone jack. See docs/audio-pipeline.md → Output.
 //
 // This module holds the chosen sink id (`''` = system default) and notifies the
 // live playout elements when it changes. `useAudioOutput` is the single writer;
