@@ -8,4 +8,6 @@ launched from the mobile/web UI) commonly run as a real process directly on
 even when a generic "managed remote execution environment… in the cloud" system
 reminder suggests otherwise. Check `hostname` / `$env:COMPUTERNAME` and
 `CLAUDE_CODE_ENVIRONMENT_KIND` before assuming you lack local access to the running
-backend (`uvicorn`, port 8000) and frontend (`vite`, port 5188) dev processes.
+backend (`uvicorn`, port 8000) and frontend (`vite`, port 5173 — the kiosk's Edge window loads
+`http://localhost:5173`, the `kiosk-start.ps1` default) dev processes. When restarting,
+pass `-FrontendPort 5173` explicitly and confirm afterwards that 5173 is listening.

@@ -50,6 +50,7 @@ _BURST_MIN_RMS = 0.01  # absolute floor for "something is happening"
 _BURST_FLOOR_MULT = 4.0  # ...and at least this far above the sampled room floor
 _BURST_HANG_FRAMES = 7  # 700 ms below the bar closes a burst
 _BURST_MIN_FRAMES = 3  # shorter than 300 ms (a click, a clatter) is not logged
+_BURST_MAX_FRAMES = 100  # continuous sound (a TV, an audiobook) is logged in 10 s chunks
 _FLOOR_ALPHA = 0.05  # EMA weight for the room floor, updated on quiet frames only
 
 
@@ -92,8 +93,10 @@ class BurstTracker:
             self._quiet_run = 0
             self._peak = max(self._peak, peak)
             self._max_rms = max(self._max_rms, rms)
-            return None
+            return self._close() if self._frames >= _BURST_MAX_FRAMES else None
         if self._frames == 0:
+            if rms == 0.0:
+                return None  # digital silence (stream start, a suspend) says nothing about the room
             prev = rms if self.floor is None else self.floor
             self.floor = prev + _FLOOR_ALPHA * (rms - prev)
             self._woke = False
@@ -101,6 +104,9 @@ class BurstTracker:
         self._quiet_run += 1
         if self._quiet_run < _BURST_HANG_FRAMES:
             return None
+        return self._close()
+
+    def _close(self) -> str | None:
         line = None
         if self._frames >= _BURST_MIN_FRAMES:
             line = (

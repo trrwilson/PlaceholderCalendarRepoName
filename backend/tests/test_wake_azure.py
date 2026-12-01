@@ -242,3 +242,13 @@ def test_burst_tracker_ignores_clicks_and_quiet_rooms() -> None:
     tracker = BurstTracker()
     assert tracker.feed(_tone(1.0, 0.001) + _tone(0.1, 0.5) + _tone(1.0, 0.001)) == []
     assert tracker.feed(_tone(3.0, 0.005)) == []
+
+
+def test_burst_tracker_chunks_continuous_sound_and_skips_digital_silence() -> None:
+    from app.voice.wake_azure import BurstTracker
+
+    tracker = BurstTracker()
+    assert tracker.feed(bytes(32_000)) == []  # 1 s of exact zeros: no floor sampled
+    assert tracker.floor is None
+    lines = tracker.feed(_tone(25.0, 0.2))  # an audiobook that never pauses
+    assert len(lines) == 2 and all("burst 10.0s" in line for line in lines)
