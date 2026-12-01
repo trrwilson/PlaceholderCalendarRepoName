@@ -410,6 +410,7 @@ and `GET /api/voice/wake-config`.
 | `VOICE_PREFIX_PADDING_MS` / `VOICE_SILENCE_DURATION_MS` | `100` / `250` | Gemini service-VAD endpointing (ignored when manual). |
 | `GEMINI_VOICE`, `AZURE_*_VOICE` | — | Reply timbre, per provider. |
 | `VOICE_DEBUG_CAPTURE_ENABLED` / `_DIR` / `_KEEP` | on / `voice-captures` / `10` | On-disk WAV captures of provider input. |
+| `VOICE_TRACE_FILE` | `voice-trace.log` | Rotating copy of the voice trace, including one `wake relay: burst …` line per sound burst the Azure keyword spotter heard (peak, RMS, floor, `wake=YES/no`). Read this to diagnose missed wake words. |
 | `TIMER_ALARM_MAX_RING_SECONDS` | `300` | How long the chime loops. |
 | `INVOKE_SPEAKER_HOST` / `_AUDIO_PORT` | `""` / `5006` | Wi-Fi speaker output target. **Invoke retired (2026-11) — leave empty.** Empty ⇒ falls back to `WAKE_WORD_INVOKE_GATE_HOST`; still empty ⇒ Settings omits the "Invoke (Wi-Fi)" speaker option. Setting it also needs a manual `invokectl speaker-daemon up`. |
 | `INVOKE_SPEAKER_DRIFT_PPM` | `0` | Open-loop drift slip for the speaker stream (positive ⇒ the Invoke DAC runs fast). |

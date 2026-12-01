@@ -592,6 +592,11 @@ class Settings(BaseSettings):
     # Headered WAV + sidecar pairs kept on disk; the oldest are pruned as new
     # ones arrive. 0 keeps everything.
     voice_debug_capture_keep: int = 10
+    # The ``app.voice`` trace (token timings, relay events, wake-relay burst
+    # levels) also goes to this rotating file, so it survives a restart and can
+    # be read after the fact. Relative to the backend working directory; empty
+    # disables the file (console only).
+    voice_trace_file: str = "voice-trace.log"
 
     # -- Voice assistant: Local / Hybrid pipeline (experimental) -----------
     # A fifth "provider" (`MISSION_CONTROL_VOICE_PROVIDER=local`) that runs

@@ -102,6 +102,8 @@ backend/models/stt/
 # Ad-hoc local run logs (e.g. a backgrounded `uvicorn` redirected here for
 # manual/live testing) — never durable app data, never committed
 backend/.run/
+# Rotating voice trace (MISSION_CONTROL_VOICE_TRACE_FILE)
+backend/voice-trace.log*
 
 # Local-only archive of live diagnostic captures (pcaps, phone logcat, bridge
 # debug logs) from one-off hardware investigations — kept on disk for future

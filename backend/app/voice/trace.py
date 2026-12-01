@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 import time
 from contextlib import contextmanager
+from logging.handlers import RotatingFileHandler
 
 _logger = logging.getLogger("app.voice")
 
@@ -22,6 +23,20 @@ def _ensure_handler() -> None:
     handler = logging.StreamHandler()
     handler.setFormatter(logging.Formatter("%(asctime)s [voice] %(message)s", datefmt="%H:%M:%S"))
     _logger.addHandler(handler)
+    # A rotating file copy (dated lines) so the trace can be read after a restart.
+    from app.config import get_settings
+
+    path = get_settings().voice_trace_file
+    if path:
+        try:
+            file_handler = RotatingFileHandler(
+                path, maxBytes=2_000_000, backupCount=3, encoding="utf-8"
+            )
+        except OSError:
+            pass  # an unwritable path must not take the voice routes down
+        else:
+            file_handler.setFormatter(logging.Formatter("%(asctime)s %(message)s"))
+            _logger.addHandler(file_handler)
     _logger.setLevel(logging.INFO)
     _logger.propagate = False
 
