@@ -9,6 +9,8 @@
   --coral-solid: #c0502f; --fern-solid: #3b7d4c; --coral-ink: #b5462f;
   --coral-text: #704537; --coral-tint: #f6c9bb; --ocean-text: #276875; --ocean-tint: #c7e5e7; --gold-text: #6e5718; --gold-tint: #f4e6b6; --fern-text: #336640; --fern-tint: #cbe2c8; --violet-text: #6b4878; --violet-tint: #e0d2e8;
   --category-mix-ink: #14211f; --label-wash: #ffffff8c;
+  /* Media (photos, camera clips) sits on a fixed dark backdrop with light captions in both themes. */
+  --media-bg: #223235; --on-media: #fbfcf8;
   --danger-text: #b5462f; --error-text: #8a403b; --focus: #337e83; --accent-text: #2f6f6f;
   --today-tint: #fff1e8; --today-wash: #fff7ef; --muted-day-text: #5e6c67; --muted-day-bg: #eef1eb;
   --alert-text: #6d3e32; --alert-bg: #f8e3d4; --alert-line: #d39a80; --alert-strong: #a8431c;
@@ -636,9 +638,9 @@ button.header-period-picker:hover, button.header-period-picker[aria-expanded='tr
    tappable-video affordance (YouTube/Nest/Ring) — legible at a glance that
    this thumbnail plays, without a text label competing for the small rail. */
 .camera-thumb-scrim { position: absolute; inset: 0; background: linear-gradient(to top, #14201eb3 0%, #14201e00 55%); pointer-events: none; }
-.camera-thumb-play { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: clamp(34px, 3vw, 56px); height: clamp(34px, 3vw, 56px); border-radius: 50%; background: #14201e66; color: var(--surface); display: flex; align-items: center; justify-content: center; font-size: clamp(13px, 1.1vw, 22px); backdrop-filter: blur(1px); }
-.camera-thumb-duration { position: absolute; right: 8px; bottom: 8px; padding: 2px 7px; border-radius: 6px; background: #14201eb3; color: var(--surface); font-size: clamp(10px, .58vw, 18px); font-variant-numeric: tabular-nums; }
-.camera-thumb-meta { position: absolute; left: 9px; right: 9px; bottom: 6px; display: flex; flex-direction: column; gap: 1px; color: var(--surface); text-align: left; font-size: clamp(10px, .6vw, 19px); line-height: 1.2; }
+.camera-thumb-play { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: clamp(34px, 3vw, 56px); height: clamp(34px, 3vw, 56px); border-radius: 50%; background: #14201e66; color: var(--on-media); display: flex; align-items: center; justify-content: center; font-size: clamp(13px, 1.1vw, 22px); backdrop-filter: blur(1px); }
+.camera-thumb-duration { position: absolute; right: 8px; bottom: 8px; padding: 2px 7px; border-radius: 6px; background: #14201eb3; color: var(--on-media); font-size: clamp(10px, .58vw, 18px); font-variant-numeric: tabular-nums; }
+.camera-thumb-meta { position: absolute; left: 9px; right: 9px; bottom: 6px; display: flex; flex-direction: column; gap: 1px; color: var(--on-media); text-align: left; font-size: clamp(10px, .6vw, 19px); line-height: 1.2; }
 .camera-thumb-meta strong { font-size: clamp(11px, .68vw, 21px); }
 .camera-thumb-private { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; background: var(--canvas); color: var(--muted); cursor: default; }
 .camera-thumb-private-icon { font-size: clamp(20px, 1.8vw, 36px); opacity: .6; }
@@ -650,8 +652,8 @@ button.header-period-picker:hover, button.header-period-picker[aria-expanded='tr
 .clip-modal { position: relative; width: min(1400px, 100%); max-height: 100%; padding: clamp(16px, 1.4vw, 34px); border: 2px solid var(--line-dark); border-radius: 20px; background: var(--surface); box-shadow: 0 20px 70px #14201e4d; display: flex; flex-direction: column; gap: 10px; }
 .clip-modal-video-wrap { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 74vh; border-radius: 12px; overflow: hidden; background: #000; }
 .clip-modal-video { display: block; width: 100%; height: 100%; }
-.clip-modal-status { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; gap: clamp(10px, .8vw, 20px); background: #14201e77; color: var(--surface); font-size: clamp(13px, .8vw, 24px); font-weight: 600; pointer-events: none; }
-.clip-spinner { width: clamp(36px, 2.8vw, 60px); height: clamp(36px, 2.8vw, 60px); border: clamp(4px, .3vw, 6px) solid color-mix(in srgb, var(--surface) 33%, transparent); border-top-color: var(--surface); border-radius: 50%; animation: clip-spinner-spin .8s linear infinite; }
+.clip-modal-status { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; gap: clamp(10px, .8vw, 20px); background: #14201e77; color: var(--on-media); font-size: clamp(13px, .8vw, 24px); font-weight: 600; pointer-events: none; }
+.clip-spinner { width: clamp(36px, 2.8vw, 60px); height: clamp(36px, 2.8vw, 60px); border: clamp(4px, .3vw, 6px) solid color-mix(in srgb, var(--on-media) 33%, transparent); border-top-color: var(--on-media); border-radius: 50%; animation: clip-spinner-spin .8s linear infinite; }
 @keyframes clip-spinner-spin { to { transform: rotate(360deg); } }
 /* The base .close-detail (top:14/right:18, cream fill) was built for
    .detail-sheet, which has a header above its content. Here the video sits
@@ -661,7 +663,7 @@ button.header-period-picker:hover, button.header-period-picker[aria-expanded='tr
    the same translucent-dark overlay language already used for the gallery
    thumbnails' play glyph/duration pill (#14201e66 / #14201eb3), so it reads
    as a deliberate video-overlay control instead. */
-.clip-modal .close-detail { top: clamp(24px, 2vw, 42px); right: clamp(24px, 2vw, 42px); width: clamp(38px, 2.6vw, 50px); height: clamp(38px, 2.6vw, 50px); border: 0; background: #14201eb3; color: var(--surface); font-size: 1.6em; }
+.clip-modal .close-detail { top: clamp(24px, 2vw, 42px); right: clamp(24px, 2vw, 42px); width: clamp(38px, 2.6vw, 50px); height: clamp(38px, 2.6vw, 50px); border: 0; background: #14201eb3; color: var(--on-media); font-size: 1.6em; }
 .clip-modal-caption { display: flex; align-items: baseline; gap: 10px; margin: 0; color: var(--ink-soft); font-size: clamp(13px, .8vw, 24px); }
 .clip-modal-caption strong { color: var(--ink); }
 
@@ -672,7 +674,7 @@ button.header-period-picker:hover, button.header-period-picker[aria-expanded='tr
    portrait and landscape photos alternate. Photos are shown whole on a neutral
    matte — no crop, no effect. */
 :root { --photo-tile-height: clamp(220px, 30vh, 760px); --photo-fade-ms: 1200ms; --photo-caption-gap: clamp(12px, .9vw, 32px); --photo-caption-size: clamp(17px, 1.2vw, 44px); }
-.photo-tile { position: relative; height: var(--photo-tile-height); min-height: 0; overflow: hidden; border: 2px solid var(--line); border-radius: 16px; background: var(--ink); touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.photo-tile { position: relative; height: var(--photo-tile-height); min-height: 0; overflow: hidden; border: 2px solid var(--line); border-radius: 16px; background: var(--media-bg); touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .photo-layer { position: absolute; inset: 0; margin: 0; opacity: 0; transition: opacity var(--photo-fade-ms) ease; pointer-events: none; }
 .photo-layer.front { opacity: 1; }
 .photo-layer img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
@@ -680,14 +682,14 @@ button.header-period-picker:hover, button.header-period-picker[aria-expanded='tr
    wider than the empty band it overlaps the photo, so it sits on frosted glass:
    backdrop blur + a dark tint (blur alone doesn't hold contrast over busy or
    bright photos), a hairline light edge and a soft shadow; never an opaque box. */
-.photo-caption { position: absolute; box-sizing: border-box; padding: .55em .8em; border: 1px solid #ffffff2e; border-radius: 12px; color: var(--surface); background: #14201e73; -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3); box-shadow: 0 8px 28px #0000003d; text-shadow: 0 1px 2px #00000080; font-family: Georgia, serif; font-size: var(--photo-caption-size); line-height: 1.3; overflow-wrap: anywhere; }
+.photo-caption { position: absolute; box-sizing: border-box; padding: .55em .8em; border: 1px solid #ffffff2e; border-radius: 12px; color: var(--on-media); background: #14201e73; -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3); box-shadow: 0 8px 28px #0000003d; text-shadow: 0 1px 2px #00000080; font-family: Georgia, serif; font-size: var(--photo-caption-size); line-height: 1.3; overflow-wrap: anywhere; }
 /* Fallbacks (place, month taken) aren't the household's words: smaller, quieter. */
-.photo-caption.caption-place, .photo-caption.caption-date { font-family: inherit; font-size: calc(var(--photo-caption-size) * .7); font-weight: 600; letter-spacing: .02em; color: color-mix(in srgb, var(--surface) 85%, transparent); background: #14201e59; }
+.photo-caption.caption-place, .photo-caption.caption-date { font-family: inherit; font-size: calc(var(--photo-caption-size) * .7); font-weight: 600; letter-spacing: .02em; color: color-mix(in srgb, var(--on-media) 85%, transparent); background: #14201e59; }
 .photo-layer[data-skew="center"] .photo-caption { left: 0; right: 0; bottom: 0; width: fit-content; max-width: 70%; margin: var(--photo-caption-gap) auto; }
 @media (prefers-reduced-motion: reduce) { .photo-layer { transition: none; } }
 /* Photo details: the clip modal's grammar, photo left, facts right. */
 .photo-detail { width: min(2200px, 100%); height: min(88vh, 100%); flex-direction: row; gap: clamp(16px, 1.4vw, 40px); }
-.photo-detail-media { flex: 1 1 64%; min-width: 0; border-radius: 12px; background: var(--ink); overflow: hidden; }
+.photo-detail-media { flex: 1 1 64%; min-width: 0; border-radius: 12px; background: var(--media-bg); overflow: hidden; }
 .photo-detail-media img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .photo-detail-info { flex: 0 1 34%; min-width: 0; display: flex; flex-direction: column; gap: clamp(8px, .7vw, 22px); padding-right: clamp(44px, 3vw, 70px); overflow: auto; }
 .photo-detail-info h2 { margin: 0; font-family: Georgia, serif; font-weight: 400; font-size: clamp(24px, 1.7vw, 60px); line-height: 1.2; }
