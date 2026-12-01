@@ -116,7 +116,7 @@ cycle; `CLEAR_CONFIGURATION 1` + reboot restores factory.
   transcripts came back clean.
 - **Level is set on the device, ahead of the 16-bit USB stream:**
   `AUDIO_MGR_MIC_GAIN 90` (factory on this unit: 10; Seeed's own tuning uses 90)
-  and `AEC_ASROUTGAIN 5`. Measured at ~12 ft: speech peaks 0.34–0.41, no clipping.
+  and `AEC_ASROUTGAIN 3`. At gain 5, speech at ~12 ft peaked 0.34–0.41, but close-range speech clipped and no clipped wake phrase was ever recognised (2026-12-01 trace: 0 of 8), so it was lowered to 3 (−4.4 dB).
   `MIC_INPUT_GAIN_DB` stays `0`, so this is still one gain in the chain, just
   upstream of the browser.
 - The `PP_*` AGC / noise-suppression parameters act only on the communications

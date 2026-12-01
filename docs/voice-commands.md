@@ -205,11 +205,13 @@ tell you it did.
 ### "Set a timer for <duration>"
 
 **Say:** "Set a timer for 10 minutes." · "Give me a 90-second timer." · "Timer for
-half an hour for the laundry."
+half an hour for the laundry." · "Four and a half minutes."
 
 **Does:** Starts the timer, switches to the **Timer** view, and confirms in one
 sentence. An optional label ("for the laundry", "pasta") shows on the alarm
-screen.
+screen. Spoken fractions are read as fractions — "four and a half minutes" is
+4½ minutes (the model once heard it right and set 45; the prompt and tool
+description now spell this out).
 
 ### "Set an alarm for <time>"
 

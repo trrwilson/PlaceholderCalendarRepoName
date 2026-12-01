@@ -161,7 +161,8 @@ def build_system_instruction(
             "minutes before the game', find the event first with get_agenda/get_events, "
             "then start_timer with fires_at that many minutes before it. If a timer is "
             "over six hours, say it can be at most six hours. Confirm a timer in one short "
-            "sentence.",
+            "sentence. Durations with a spoken fraction are decimals: 'four and a half "
+            "minutes' is duration_minutes 4.5 (never 45), 'an hour and a half' is 90.",
             "",
             "You keep the household grocery list: add_to_list (split 'eggs, bread and "
             "butter' into separate items), remove_from_list, check_off_item (for 'I got "
