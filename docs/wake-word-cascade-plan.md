@@ -24,9 +24,11 @@ the last stage accepts.
 ## Current state (2026-12-02)
 
 - Stage 1 exists: openWakeWord in the browser (`frontend/src/voice/wake/openWakeWord.ts`,
-  feature pipeline matched to the reference), model retrained on the kiosk
-  (`frontend/public/models/wake/mission_control.onnx`, git-ignored). Threshold 0.8 in
-  `backend/.env`; per-display slider 0.4–0.9 in Settings → Voice.
+  feature pipeline matched to the reference), model retrained on the kiosk with real
+  household negatives (`household-v1`, `tools/wake-training/runs/household-v1.txt`;
+  installed as `frontend/public/models/wake/mission_control.onnx`, git-ignored).
+  Held-out real clips at 0.6–0.7: recall 20/21, false accepts 1/20 (vs 2–3/20 for the
+  previous model). Threshold 0.65 in `backend/.env`; per-display slider 0.4–0.9 in Settings → Voice.
 - Stage 3 partly exists: a wake turn holds its reply (audio, tool calls, completion)
   until a final transcript carries a command, else drops silently after 2.5 s
   (`useVoiceSession.ts`, `REPLY_HOLD_GRACE_MS`).
