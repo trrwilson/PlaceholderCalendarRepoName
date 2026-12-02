@@ -48,7 +48,9 @@ XVF3800 USB array (or OS default)        <- chosen by useAudioInput (see below)
   -> getUserMedia({ channelCount: 1, echoCancellation: true,
                     noiseSuppression: false, autoGainControl: false,
                     deviceId?: { exact | ideal } })
-  -> AudioContext (native rate, typically 48 kHz)
+  -> AudioContext (pinned to 48 kHz — a bare context takes the default output
+                  device's rate, 16 kHz on the XVF3800, which sent 16 kHz audio
+                  labelled 24 kHz to the provider until 2026-12-01)
   -> pcm-capture-worklet.js         4800-sample (~100 ms) Float32 batches
   -> InputGain.apply()              <- THE gain stage; +-1 saturation; peak/RMS/clip
   -> fan-out to every MicSource listener, same buffer:

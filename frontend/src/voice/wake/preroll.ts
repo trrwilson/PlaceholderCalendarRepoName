@@ -8,7 +8,7 @@
 // over to the live microphone.
 //
 // The batches are kept at the mic's native rate and converted at read-back with
-// the *same* per-batch `downsampleTo` that `MicCapture` applies to live audio.
+// the *same* per-batch `convertRate` that `MicCapture` applies to live audio.
 // The provider then receives one uniformly processed stream joined on a batch
 // boundary. (Holding 16 kHz and resampling up to 24 kHz gave the pre-roll and
 // the live mic different processing, and the word straddling the join — usually
@@ -17,7 +17,7 @@
 // `OpenWakeWordDetector` keeps its own inline copy of the older 16 kHz logic,
 // entangled with its ONNX feature pipeline.
 
-import { downsampleTo } from '../pcm'
+import { convertRate } from '../pcm'
 import { floatToPcm16Base64, WAKE_PREROLL_LEAD_MS, WAKE_SAMPLE_RATE } from './ringBuffer'
 
 /** Seconds of audio retained around an activation. Matches `openWakeWord.ts`. */
@@ -87,7 +87,7 @@ export class WakePreroll {
     this.retaining = false
     if (!picked.length) return []
 
-    const converted = picked.map((batch) => downsampleTo(batch.data, batch.rate, targetRate))
+    const converted = picked.map((batch) => convertRate(batch.data, batch.rate, targetRate))
     const total = converted.reduce((n, part) => n + part.length, 0)
     const samples = new Float32Array(total)
     let offset = 0

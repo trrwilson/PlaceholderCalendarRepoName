@@ -279,6 +279,13 @@ describe('MicSource input device', () => {
     sub.unsubscribe()
   })
 
+  it('pins the shared mic context to 48 kHz instead of the output device rate', async () => {
+    const mic = new MicSource()
+    const sub = await mic.subscribe(() => {})
+    expect(AudioContext).toHaveBeenCalledWith({ sampleRate: 48_000 })
+    sub.unsubscribe()
+  })
+
   it('reports what each stream open actually bound, and its release', async () => {
     const mic = new MicSource()
     const events: { event: string; details: Record<string, unknown> }[] = []

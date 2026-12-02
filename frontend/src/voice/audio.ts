@@ -8,11 +8,13 @@
 
 import { createEchoCancelledOutput, type EchoCancelledOutput } from './aecPlayback'
 import { DEFAULT_INPUT_GAIN_DB, InputGain, atReferenceGain, type InputGainStats } from './gain'
-import { downsampleTo, floatToPcm16Base64, pcm16Base64ToFloat } from './pcm'
+import { convertRate, floatToPcm16Base64, pcm16Base64ToFloat } from './pcm'
 import { speakerOut } from './speakerOut'
 
 /** Default capture rate: Gemini Live's input rate, and the local pipeline's. */
 const INPUT_RATE = 16_000
+/** The shared mic context's rate — see `activateContext`. */
+const CONTEXT_RATE = 48_000
 /** Default playback rate: what every provider that sends audio streams today. */
 const OUTPUT_RATE = 24_000
 
@@ -98,7 +100,11 @@ export class MicSource {
    * later turn's response audio is allowed to play. Safe to call repeatedly.
    */
   activateContext(): void {
-    if (!this.context) this.context = new AudioContext()
+    // Pin the rate. A bare `new AudioContext()` takes the default *output*
+    // device's rate — on the kiosk that is the XVF3800 at 16 kHz — and the whole
+    // pipeline (worklet batch size, provider resampling) assumes ~48 kHz. The
+    // browser resamples the mic into this context properly.
+    if (!this.context) this.context = new AudioContext({ sampleRate: CONTEXT_RATE })
     void this.context.resume().catch(() => {
       console.warn('[voice] microphone audio context could not resume')
     })
@@ -439,7 +445,7 @@ export class MicCapture {
       if (chunks === 1) {
         console.info('[voice] mic capture first chunk', { sampleRate: rate, targetRate })
       }
-      const down = downsampleTo(frame, rate, targetRate)
+      const down = convertRate(frame, rate, targetRate)
       onChunk(floatToPcm16Base64(down))
       if (onLevel) {
         let sum = 0

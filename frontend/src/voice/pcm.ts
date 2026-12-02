@@ -106,6 +106,19 @@ export function resampleLinear(samples: Float32Array, fromRate: number, toRate: 
   return out
 }
 
+/**
+ * Move audio from `fromRate` to `toRate` in whichever direction is needed.
+ * `downsampleTo` alone returns its input unchanged when asked to go *up* — on a
+ * 16 kHz mic context that silently sent 16 kHz audio labelled 24 kHz to the
+ * provider (1.5x fast, pitched up; 2026-12-01). Use this wherever the source
+ * rate is the live context's.
+ */
+export function convertRate(samples: Float32Array, fromRate: number, toRate: number): Float32Array {
+  if (fromRate > toRate) return downsampleTo(samples, fromRate, toRate)
+  if (fromRate < toRate) return resampleLinear(samples, fromRate, toRate)
+  return samples
+}
+
 /** Wrap mono PCM16 samples in a 44-byte WAV header. */
 export function encodeWav(samples: Int16Array, sampleRate: number): Uint8Array {
   const buffer = new ArrayBuffer(44 + samples.length * 2)

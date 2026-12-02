@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest'
 
-import { downsampleTo, floatToPcm16Base64 } from '../pcm'
+import { convertRate, floatToPcm16Base64 } from '../pcm'
 import { WakePreroll } from './preroll'
 
 const MIC_RATE = 48_000
@@ -53,7 +53,7 @@ describe('WakePreroll', () => {
 
     const got = preroll.take(24_000).join('')
     const lead = fed.slice(-12) // the batches covering the 1.2 s lead
-    const parts = lead.map((b) => downsampleTo(b, MIC_RATE, 24_000))
+    const parts = lead.map((b) => convertRate(b, MIC_RATE, 24_000))
     const joined = new Float32Array(parts.reduce((n, p) => n + p.length, 0))
     let at = 0
     for (const p of parts) {
