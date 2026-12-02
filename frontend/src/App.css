@@ -264,6 +264,10 @@ button.header-period-picker:hover, button.header-period-picker[aria-expanded='tr
 .seg.seg-block button { flex: 1 1 auto; }
 
 /* On/off switch for a single feature (wake word). */
+.wake-threshold { display: grid; gap: 8px; margin-top: 4px; padding: clamp(10px, .8vw, 20px) clamp(14px, 1.1vw, 26px); border: 2px solid var(--line); border-radius: 12px; background: var(--surface); }
+.wake-threshold-label { display: flex; justify-content: space-between; font-size: clamp(15px, .9vw, 28px); font-weight: 700; }
+.wake-threshold input[type='range'] { width: 100%; min-height: clamp(44px, 2.8vw, 72px); accent-color: currentColor; touch-action: pan-y; }
+.settings-inline-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; }
 .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: clamp(52px, 3.4vw, 80px); padding: 0 clamp(14px, 1.1vw, 26px); border: 2px solid var(--line); border-radius: 12px; background: var(--surface); font-size: clamp(15px, .9vw, 28px); font-weight: 700; text-align: left; }
 .switch-row .switch-track { flex: 0 0 auto; width: clamp(58px, 4vw, 92px); height: clamp(32px, 2.2vw, 50px); border-radius: 999px; background: var(--line-dark); position: relative; transition: background .15s ease; }
 .switch-row[aria-checked='true'] .switch-track { background: var(--coral); }

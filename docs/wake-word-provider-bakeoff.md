@@ -397,8 +397,12 @@ Installed on the kiosk as the default provider; live scores and fires log as
 Live, it first scored 0.57–0.97 on real attempts — the browser's feature
 pipeline (`openWakeWord.ts`) did not match openWakeWord's reference (wrong input
 scale, duplicated mel frames). Fixed the same night (`cc4731c`); live wake
-acceptance became "radically" better. Running at threshold **0.5**, cooldown
-1000 ms (`backend/.env`). Next: re-tune the threshold from post-fix live scores
+acceptance became "radically" better. Ran at 0.5 overnight: ~40 false wakes, from a
+video game on 5.1 speakers around a corner (quiet speech, peaks 0.04–0.07), two
+scoring 0.90 / 0.98; one became an answered false accept. Genuine attempts'
+true peaks (replayed offline) were 0.79–0.998. Now **0.8** by default, with a
+per-display slider (0.4–0.9, Settings → Voice), and wake turns hold their reply
+until a command transcript arrives (a no-command false wake is dropped silently). Next: re-tune the threshold from post-fix live scores
 (they should sit near the offline ~0.99), and gather far-field attempts.
 
 ## What's still needed (in priority order)

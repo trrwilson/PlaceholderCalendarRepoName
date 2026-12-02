@@ -204,6 +204,14 @@ const WAKE_FLOOR_WINDOW_MS = 600
  * grant to `hybrid` endpointing — the client must own the answer trigger to
  * withhold it for an empty turn. */
 const WAKE_SURFACE = 'kiosk-wake'
+/** Wake turn only: the reply (audio, tool calls, completion) is held until a
+ *  final user transcript with a real command arrives. If the model finishes and
+ *  none has come within this long, the turn is dropped silently — a false wake on
+ *  background speech (a game, the TV) must not get an answer (2026-12-02). */
+const REPLY_HOLD_GRACE_MS = 2_500
+/** Provider events held back while a wake turn's reply is on hold. */
+const HELD_EVENTS = new Set(['audio', 'tool-call', 'assistant-transcript', 'generation-complete', 'turn-complete', 'closing'])
+const COMPLETION_EVENTS = new Set(['generation-complete', 'turn-complete', 'closing'])
 /** Leading vocative on a wake turn — "hey/ok Mission Control," — stripped before
  * the "is there a real command here?" checks (the pre-roll still carries the
  * keyword audio; the prompt has a matching belt line). */
@@ -411,9 +419,20 @@ export function useVoiceSession({
     timelineRef.current?.mark('wake-content-detected')
   }, [clearContentTimeout])
 
+  const holdReplyRef = useRef(false)
+  const heldEventsRef = useRef<VoiceEvent[]>([])
+  const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const clearReplyHold = useCallback(() => {
+    if (holdTimerRef.current) clearTimeout(holdTimerRef.current)
+    holdTimerRef.current = null
+    holdReplyRef.current = false
+    heldEventsRef.current = []
+  }, [])
+
   const teardown = useCallback(() => {
     clearWatchdog()
     clearContentTimeout()
+    clearReplyHold()
     awaitingContentRef.current = false
     setActivationStyle('ptt')
     lagRef.current?.stop()
@@ -435,7 +454,7 @@ export function useVoiceSession({
       gateTurnRef.current = false
     }
     voiceDebugRecorder.endTurn()
-  }, [clearWatchdog, clearContentTimeout])
+  }, [clearWatchdog, clearContentTimeout, clearReplyHold])
 
   const finishTurn = useCallback(() => {
     if (timelineRef.current) {
@@ -506,7 +525,7 @@ export function useVoiceSession({
     }, RESPONSE_TIMEOUT_MS)
   }, [clearWatchdog, recordFailure])
 
-  const handleEvent = useCallback(
+  const processEvent = useCallback(
     (event: VoiceEvent) => {
       switch (event.type) {
         case 'user-transcript':
@@ -701,6 +720,47 @@ export function useVoiceSession({
       }
     },
     [apiBaseUrl, armWatchdog, clearContentGate, clearWatchdog, finishTurn, maybeFinish, recordFailure],
+  )
+
+  // Wake turns hold the reply until a final transcript carries a real command
+  // (see REPLY_HOLD_GRACE_MS); everything else goes straight to `processEvent`.
+  const handleEvent = useCallback(
+    (event: VoiceEvent) => {
+      if (!holdReplyRef.current) {
+        processEvent(event)
+        return
+      }
+      if (event.type === 'user-transcript' && event.final) {
+        const command = withoutWakePhrase(event.text)
+        if (command && !isStopCommand(command)) {
+          // A real request: release, then replay what was held, in order.
+          const held = heldEventsRef.current
+          clearReplyHold()
+          timelineRef.current?.mark('reply-released', { held: held.length })
+          processEvent(event)
+          for (const e of held) processEvent(e)
+          return
+        }
+        processEvent(event) // keyword-only keeps waiting; a stop word ends the turn
+        return
+      }
+      if (HELD_EVENTS.has(event.type)) {
+        heldEventsRef.current.push(event)
+        if (event.type === 'audio' || event.type === 'tool-call') armWatchdog()
+        if (COMPLETION_EVENTS.has(event.type) && !holdTimerRef.current) {
+          holdTimerRef.current = setTimeout(() => {
+            holdTimerRef.current = null
+            if (!holdReplyRef.current) return
+            timelineRef.current?.mark('reply-dropped-no-command')
+            voiceDebugRecorder.note({ outcome: 'abandoned' })
+            finishTurn()
+          }, REPLY_HOLD_GRACE_MS)
+        }
+        return
+      }
+      processEvent(event)
+    },
+    [armWatchdog, clearReplyHold, finishTurn, processEvent],
   )
 
   const endUserTurn = useCallback(
@@ -913,6 +973,8 @@ export function useVoiceSession({
     setActivationStyle(viaWake ? 'wake' : 'ptt')
     awaitingContentRef.current = viaWake
     contentSpeechSeenRef.current = !viaWake
+    // After `teardown()` (which clears any hold): a wake turn's reply waits for a command.
+    holdReplyRef.current = viaWake
     wakeFloorRef.current = Infinity
     wakeContentRunRef.current = 0
     noiseFloorRef.current = Infinity
@@ -1166,6 +1228,7 @@ export function useVoiceSession({
     dismissError,
     wake: wake.diagnostics,
     setWakeEnabled: wake.setEnabled,
+    setWakeThreshold: wake.setThreshold,
     setWakeProvider: wake.setProvider,
     setWakeGateEnabled: wake.setGateEnabled,
     bargeIn,

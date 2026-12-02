@@ -406,6 +406,42 @@ describe('wake-word / voice state machine', () => {
     expect(result.current.error).toBeNull()
   })
 
+  it("holds a wake turn's reply until the transcript carries a command, then plays it", async () => {
+    const { result } = await renderArmed()
+    await act(async () => {
+      h.fireWake()
+    })
+    await waitFor(() => expect(result.current.status).toBe('listening'))
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 300))
+      for (let i = 0; i < 6; i += 1) h.level(0.09) // background speech opens the content gate
+    })
+    act(() => result.current.stopTurn())
+    act(() => h.emit({ type: 'audio', data: 'aGk=' }))
+    expect(result.current.status).not.toBe('speaking') // held
+    act(() => h.emit({ type: 'user-transcript', text: "Mission Control, what's on today?", final: true }))
+    await waitFor(() => expect(result.current.status).toBe('speaking'))
+  })
+
+  it('drops a wake turn silently when the reply finishes with no command transcript', async () => {
+    const { result } = await renderArmed()
+    await act(async () => {
+      h.fireWake()
+    })
+    await waitFor(() => expect(result.current.status).toBe('listening'))
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 300))
+      for (let i = 0; i < 6; i += 1) h.level(0.09) // background speech opens the content gate
+    })
+    act(() => result.current.stopTurn())
+    act(() => h.emit({ type: 'audio', data: 'aGk=' }))
+    act(() => h.emit({ type: 'generation-complete' }))
+    expect(result.current.status).not.toBe('speaking')
+    // Real 2.5 s grace (REPLY_HOLD_GRACE_MS), then a silent drop.
+    await waitFor(() => expect(result.current.status).toBe('armed'), { timeout: 4_000 })
+    expect(result.current.error).toBeNull()
+  })
+
   it('"stop the timer" is a real request, not a stop command', async () => {
     const { result } = await renderArmed()
     await act(async () => {

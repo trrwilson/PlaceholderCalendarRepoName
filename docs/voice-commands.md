@@ -41,6 +41,15 @@ in `docs/voice-support-plan.md`.
   stop" stops it and "Mission Control, what about Thursday?" asks again. It also turns off the
   browser's echo cancelling (relying on the array instead), so turn it off if the
   assistant's own voice starts setting it off.
+- **Wake sensitivity (openWakeWord):** Settings → Voice, under "Interrupt replies",
+  a slider from 0.40 to 0.90 sets how sure the detector must be. Lower catches more
+  from across the room but wakes on more background speech; the choice is kept on
+  this display. "Use the default" returns to the backend's value (0.8).
+- **A wake with no command gets no answer.** If "Mission Control" fires on
+  background speech (a game, the TV) and no actual request is heard, the reply is
+  held and then dropped silently. A wake reply therefore starts only once the
+  request has been transcribed — a fraction of a second later than it otherwise
+  would.
 - **The microphone is the XVF3800 array**; it picks your voice
   out of the room and cancels the screen's own sound, so you can talk over a reply.
   (The earlier Invoke-based "On-device audio gate" is retired.)

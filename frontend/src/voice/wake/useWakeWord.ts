@@ -57,6 +57,10 @@ export interface WakeDiagnostics {
   detail: string | null
   lastScore: number | null
   lastDetectionAt: number | null
+  /** The score a detection must reach: this browser's override, else the backend's. */
+  threshold: number
+  /** True when this browser has its own threshold (Settings slider). */
+  thresholdOverridden: boolean
   /** wake → "Listening" acknowledgement, for the most recent activation. */
   activationLatencyMs: number | null
 }
@@ -70,6 +74,20 @@ interface Options {
 }
 
 const USER_PREF_KEY = 'mission-control.wake-word'
+/** Per-browser detection threshold override (Settings slider), like the on/off pref. */
+const THRESHOLD_PREF_KEY = 'mission-control.wake-threshold'
+export const THRESHOLD_MIN = 0.4
+export const THRESHOLD_MAX = 0.9
+
+function readThresholdPref(): number | null {
+  try {
+    const raw = localStorage.getItem(THRESHOLD_PREF_KEY)
+    const value = raw == null ? NaN : Number(raw)
+    return Number.isFinite(value) ? Math.min(THRESHOLD_MAX, Math.max(THRESHOLD_MIN, value)) : null
+  } catch {
+    return null
+  }
+}
 // A one-shot failure of either loop below (the backend not answering yet at
 // kiosk page-load, a network blip) must not permanently disable wake word for
 // the rest of this always-on session — both retry with capped backoff instead
@@ -101,6 +119,7 @@ export function useWakeWord({ apiBaseUrl, voiceBusy, onWake }: Options) {
   const [configFailed, setConfigFailed] = useState(false)
   const [providerBusy, setProviderBusy] = useState(false)
   const [userEnabled, setUserEnabled] = useState(readUserPref)
+  const [thresholdOverride, setThresholdOverride] = useState<number | null>(readThresholdPref)
   const [state, setState] = useState<WakeState>('off')
   const [detail, setDetail] = useState<string | null>(null)
   const [lastScore, setLastScore] = useState<number | null>(null)
@@ -124,7 +143,7 @@ export function useWakeWord({ apiBaseUrl, voiceBusy, onWake }: Options) {
   const provider = config?.provider ?? 'openwakeword'
   const modelPath = config?.model_path ?? ''
   const modelsBaseUrl = config?.models_base_url ?? ''
-  const threshold = config?.threshold ?? 0.5
+  const threshold = thresholdOverride ?? config?.threshold ?? 0.5
   const cooldownMs = config?.cooldown_ms ?? 2_000
   const invokeGateEnabled = config?.invoke_gate_enabled ?? false
 
@@ -287,6 +306,19 @@ export function useWakeWord({ apiBaseUrl, voiceBusy, onWake }: Options) {
     [],
   )
 
+  /** Set (or with `null`, clear) this browser's detection threshold. Restarts the
+   *  detector with the new value — commit on release, not on every slider step. */
+  const setThreshold = useCallback((next: number | null) => {
+    const value = next == null ? null : Math.min(THRESHOLD_MAX, Math.max(THRESHOLD_MIN, Math.round(next * 100) / 100))
+    try {
+      if (value == null) localStorage.removeItem(THRESHOLD_PREF_KEY)
+      else localStorage.setItem(THRESHOLD_PREF_KEY, String(value))
+    } catch {
+      // best effort; the in-memory choice still applies for this session
+    }
+    setThresholdOverride(value)
+  }, [])
+
   const setEnabled = useCallback((next: boolean) => {
     try {
       localStorage.setItem(USER_PREF_KEY, next ? 'on' : 'off')
@@ -384,11 +416,14 @@ export function useWakeWord({ apiBaseUrl, voiceBusy, onWake }: Options) {
     lastScore,
     lastDetectionAt,
     activationLatencyMs,
+    threshold,
+    thresholdOverridden: thresholdOverride != null,
   }
 
   return {
     diagnostics,
     setEnabled,
+    setThreshold,
     setProvider,
     setGateEnabled,
     takeRetainedAudio,
