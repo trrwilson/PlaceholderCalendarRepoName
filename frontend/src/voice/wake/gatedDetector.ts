@@ -116,6 +116,7 @@ export class GatedWakeDetector implements WakeDetector {
     await this.base.start({
       onWake: (wake) => this.onBaseWake(wake),
       onScore: handlers.onScore,
+      onCandidate: handlers.onCandidate,
       onError: handlers.onError,
     })
     this.base.suspend()

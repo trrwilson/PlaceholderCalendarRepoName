@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { micSource } from '../audio'
-import { WakeScoreReporter, postVoiceDiagnostic } from '../diagnostics'
+import { WakeScoreReporter, postVoiceDiagnostic, postWakeCandidate } from '../diagnostics'
 import {
   createWakeDetector,
   WakeUnavailableError,
@@ -28,6 +28,8 @@ interface WakeConfigResponse {
   invoke_gate_host?: string
   invoke_gate_audio_port?: number
   invoke_gate_control_port?: number
+  /** Cascade stage 1: episodes peaking at or above this are logged as candidates. */
+  candidate_threshold?: number
 }
 
 export type WakeState =
@@ -145,6 +147,7 @@ export function useWakeWord({ apiBaseUrl, voiceBusy, onWake }: Options) {
   const modelsBaseUrl = config?.models_base_url ?? ''
   const threshold = thresholdOverride ?? config?.threshold ?? 0.5
   const cooldownMs = config?.cooldown_ms ?? 2_000
+  const candidateThreshold = config?.candidate_threshold
   const invokeGateEnabled = config?.invoke_gate_enabled ?? false
 
   useEffect(() => {
@@ -212,6 +215,7 @@ export function useWakeWord({ apiBaseUrl, voiceBusy, onWake }: Options) {
           threshold,
           cooldownMs,
           invokeGateEnabled,
+          candidateThreshold,
         },
         micSource,
       )
@@ -230,6 +234,16 @@ export function useWakeWord({ apiBaseUrl, voiceBusy, onWake }: Options) {
             setLastScore(event.score)
             setLastDetectionAt(Date.now())
             onWakeRef.current(event)
+          },
+          onCandidate: (candidate) => {
+            if (disposed) return
+            postWakeCandidate(apiBaseUrl, {
+              provider,
+              peak: Math.round(candidate.peak * 1000) / 1000,
+              threshold,
+              fired: candidate.fired,
+              pcm: candidate.pcm,
+            })
           },
           onScore: (score) => {
             if (disposed) return
@@ -283,6 +297,7 @@ export function useWakeWord({ apiBaseUrl, voiceBusy, onWake }: Options) {
     threshold,
     cooldownMs,
     invokeGateEnabled,
+    candidateThreshold,
   ])
 
   // Suspend during a turn / assistant speech; resume (arm) when idle again.

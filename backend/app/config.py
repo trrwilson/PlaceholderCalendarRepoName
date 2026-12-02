@@ -597,14 +597,20 @@ class Settings(BaseSettings):
     # be read after the fact. Relative to the backend working directory; empty
     # disables the file (console only).
     voice_trace_file: str = "voice-trace.log"
-    # Temporary wake-miss capture, for diagnosing keyword misses offline. While
-    # the clock is before this local ISO time ("2026-12-03T18:00"), the azure wake
-    # relay writes every phrase-length sound burst it hears (0.4-3 s, with 0.5 s of
-    # lead-in) as a 16 kHz WAV named ...-hit / ...-miss. This is room audio on
-    # disk: leave empty (the default) except for a bounded investigation.
-    wake_miss_capture_until: str = ""
-    wake_miss_capture_dir: str = "wake-captures"
-    wake_miss_capture_keep: int = 300
+    # Wake-word cascade, stage 1 (docs/wake-word-cascade-plan.md): every
+    # openWakeWord episode whose peak reaches this score is reported to the
+    # voice trace as a ``wake: candidate`` line, whether or not it fired. Below
+    # the firing threshold; no behaviour change.
+    wake_candidate_threshold: float = 0.3
+    # Temporary candidate capture, for labelling and training the stage-2
+    # verifier offline. While the clock is before this local ISO time
+    # ("2026-12-03T18:00"), each candidate's ~2.5 s of audio is written as a
+    # 16 kHz WAV named ...-fired / ...-cand. This is room audio on disk: leave
+    # empty (the default) except for a bounded investigation. Never written
+    # while privacy mode is on.
+    wake_candidate_capture_until: str = ""
+    wake_candidate_capture_dir: str = "wake-captures"
+    wake_candidate_capture_keep: int = 500
 
     # -- Voice assistant: Local / Hybrid pipeline (experimental) -----------
     # A fifth "provider" (`MISSION_CONTROL_VOICE_PROVIDER=local`) that runs

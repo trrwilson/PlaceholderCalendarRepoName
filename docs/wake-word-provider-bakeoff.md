@@ -382,7 +382,7 @@ max negative weight 64, 35k synthetic positives — plus the confusables above a
 
 Synthetic holdout: accuracy 0.84, recall 0.69, 11.6 fp/h on the dense 11 h
 validation set. **Real-clip check** — 11 "Mission Control" attempts and 229
-non-wake bursts captured by the wake relay (`MISSION_CONTROL_WAKE_MISS_CAPTURE_*`):
+non-wake bursts captured by the wake relay (the since-retired `MISSION_CONTROL_WAKE_MISS_CAPTURE_*`):
 
 | threshold | openWakeWord recall | false accepts | Azure basic (live, same clips) |
 | --- | --- | --- | --- |

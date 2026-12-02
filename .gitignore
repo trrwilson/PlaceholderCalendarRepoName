@@ -104,7 +104,7 @@ backend/models/stt/
 backend/.run/
 # Rotating voice trace (MISSION_CONTROL_VOICE_TRACE_FILE)
 backend/voice-trace.log*
-# Temporary wake-miss capture (MISSION_CONTROL_WAKE_MISS_CAPTURE_DIR)
+# Temporary wake-candidate capture (MISSION_CONTROL_WAKE_CANDIDATE_CAPTURE_DIR)
 backend/wake-captures/
 
 # Local-only archive of live diagnostic captures (pcaps, phone logcat, bridge

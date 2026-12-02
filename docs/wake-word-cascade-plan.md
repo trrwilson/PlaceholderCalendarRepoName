@@ -66,7 +66,9 @@ the last stage accepts.
    a low threshold (score, time) to the trace and save ~2.5 s of their audio (move the
    temporary capture from the retired Azure relay — `MISSION_CONTROL_WAKE_MISS_CAPTURE_*`,
    `app/voice/wake_azure.py` `BurstTracker` — to stage-1 candidates). Room audio on
-   disk: time-bounded, git-ignored, delete after.
+   disk: time-bounded, git-ignored, delete after. *Done:* `wake: candidate` trace
+   lines + `MISSION_CONTROL_WAKE_CANDIDATE_*` (`app/voice/wake_candidates.py`,
+   `audio-pipeline.md`).
 2. **Label + train 2a.** Semi-automatic labels with local Whisper (as in
    `tools\wake-training\real_labels.csv`), hand-check the borderline ones; train the
    verifier in the WSL env (`/root/wakeword`).

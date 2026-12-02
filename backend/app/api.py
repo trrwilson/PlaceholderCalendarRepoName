@@ -74,6 +74,7 @@ from app.models import (
     VoiceProviderInfo,
     VoiceToken,
     VoiceTokenRequest,
+    WakeCandidate,
     WakeConfigUpdate,
     WakeProviderInfo,
     WakeWordConfig,
@@ -419,6 +420,7 @@ def _wake_config() -> WakeWordConfig:
         invoke_gate_host=settings.wake_word_invoke_gate_host,
         invoke_gate_audio_port=settings.wake_word_invoke_gate_audio_port,
         invoke_gate_control_port=settings.wake_word_invoke_gate_control_port,
+        candidate_threshold=settings.wake_candidate_threshold,
     )
 
 
@@ -569,6 +571,18 @@ def voice_debug_mic(request: Request, body: VoiceMicDiagnostic) -> None:
     _require_local(request)
     details = json.dumps(body.details, sort_keys=True, default=str)[:1500]
     note(f"mic: {body.event} {details}")
+
+
+@router.post("/voice/wake/candidate", status_code=204)
+def voice_wake_candidate(request: Request, body: WakeCandidate) -> None:
+    """Record one stage-1 wake candidate: a trace line always, and its audio
+    while the temporary candidate capture is on (``app/voice/wake_candidates.py``).
+    Diagnostics only — LAN-gated, not privacy-locked; the capture itself skips
+    writing room audio while privacy mode is on."""
+    from app.voice.wake_candidates import record_candidate
+
+    _require_local(request)
+    record_candidate(get_settings(), body, privacy_locked=get_privacy_store().locked)
 
 
 # -- local / hybrid voice pipeline (experimental) ---------------------------

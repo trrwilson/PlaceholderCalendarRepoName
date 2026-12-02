@@ -4,6 +4,7 @@
 
 import { describe, expect, it } from 'vitest'
 
+import type { WakeCandidate } from './detector'
 import { OpenWakeWordDetector } from './openWakeWord'
 import { WAKE_SAMPLE_RATE } from './ringBuffer'
 
@@ -73,5 +74,59 @@ describe('OpenWakeWordDetector pre-roll retention', () => {
 
     detector.resume()
     expect(internals.retaining).toBe(true)
+  })
+})
+
+describe('OpenWakeWordDetector stage-1 candidates', () => {
+  interface CandidateInternals extends Internals {
+    handlers: { onCandidate: (c: WakeCandidate) => void } | null
+    trackCandidate(score: number, now: number, fires: boolean): void
+  }
+
+  function withCandidates(candidateThreshold?: number) {
+    const detector = new OpenWakeWordDetector(
+      {
+        provider: 'openwakeword',
+        apiBaseUrl: 'http://api.test',
+        modelPath: '/wake.onnx',
+        modelsBaseUrl: '/models',
+        threshold: 0.8,
+        cooldownMs: 2_000,
+        candidateThreshold,
+      },
+      {} as never,
+    )
+    const internals = detector as unknown as CandidateInternals
+    internals.running = true
+    internals.retaining = true
+    const seen: WakeCandidate[] = []
+    internals.handlers = { onCandidate: (c) => seen.push(c) }
+    internals.onAudio(tone(3, 0.2), WAKE_SAMPLE_RATE)
+    return { internals, seen }
+  }
+
+  it('reports one candidate per episode, with its peak and ~2.5 s of audio', () => {
+    const { internals, seen } = withCandidates(0.3)
+    const scores = [0.1, 0.35, 0.6, 0.4, 0.1, 0.1]
+    scores.forEach((s, i) => internals.trackCandidate(s, i * 80, false))
+    expect(seen).toHaveLength(0) // still within the 240 ms hang
+    internals.trackCandidate(0.1, 480, false)
+    expect(seen).toHaveLength(1)
+    expect(seen[0].peak).toBe(0.6)
+    expect(seen[0].fired).toBe(false)
+    expect(sampleCount(seen[0].pcm)).toBe(WAKE_SAMPLE_RATE * 2.5)
+  })
+
+  it('closes the episode at once on a fire', () => {
+    const { internals, seen } = withCandidates(0.3)
+    internals.trackCandidate(0.5, 0, false)
+    internals.trackCandidate(0.9, 80, true)
+    expect(seen.map((c) => [c.peak, c.fired])).toEqual([[0.9, true]])
+  })
+
+  it('reports nothing without a candidate threshold', () => {
+    const { internals, seen } = withCandidates(undefined)
+    for (let i = 0; i < 10; i += 1) internals.trackCandidate(i < 5 ? 0.9 : 0, i * 80, false)
+    expect(seen).toHaveLength(0)
   })
 })

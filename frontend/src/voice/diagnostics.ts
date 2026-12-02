@@ -15,6 +15,20 @@ export function postVoiceDiagnostic(apiBaseUrl: string, event: string, details: 
   }).catch(() => {})
 }
 
+/** One stage-1 wake candidate (+ audio, kept only while the backend capture
+ *  window is open) → `POST /api/voice/wake/candidate`. Best effort, like above. */
+export function postWakeCandidate(
+  apiBaseUrl: string,
+  candidate: { provider: string; peak: number; threshold: number; fired: boolean; pcm: string },
+): void {
+  const url = `${apiBaseUrl.replace(/\/$/, '')}/api/voice/wake/candidate`
+  void fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(candidate),
+  }).catch(() => {})
+}
+
 /** Aggregates a detector's per-frame scores into one report per second, sent
  *  only when the second's peak reaches `floor` — near-misses and hits, not the
  *  idle room. */

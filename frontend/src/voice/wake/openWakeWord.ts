@@ -27,7 +27,7 @@
 // with `WakeUnavailableError` and the kiosk falls back to push-to-talk cleanly.
 
 import type { MicSource, MicSubscription } from '../audio'
-import type { WakeDetector, WakeDetectorConfig, WakeEvent } from './detector'
+import type { WakeCandidate, WakeDetector, WakeDetectorConfig, WakeEvent } from './detector'
 import { WakeUnavailableError } from './detector'
 import {
   AudioRingBuffer,
@@ -62,6 +62,14 @@ const OWW = {
 
 /** Seconds of audio retained for pre-roll around an activation. */
 const PREROLL_SECONDS = 4
+
+/** Cascade stage-1 candidates (docs/wake-word-cascade-plan.md): an episode
+ *  closes after this many frames back under the candidate threshold... */
+const CANDIDATE_HANG_FRAMES = 3 // 240 ms
+/** ...or once it has run this long (continuous speech-like audio). */
+const CANDIDATE_MAX_MS = 2_000
+/** Audio attached to a candidate, ending at its close. */
+const CANDIDATE_CLIP_SECONDS = 2.5
 
 // A deliberately small structural view of the onnxruntime-web surface we use, so
 // this file type-checks without the optional dependency installed.
@@ -146,6 +154,7 @@ export class OpenWakeWordDetector implements WakeDetector {
   private fireAt = 0
   private debugPeak = 0
   private lastDebugAt = 0
+  private candidate: { startedAt: number; peak: number; quiet: number } | null = null
 
   /** Rolling capture of recent mic audio, so a wake fire can flush the start of
    * the command (which the person often speaks *through* the wake phrase). */
@@ -206,6 +215,7 @@ export class OpenWakeWordDetector implements WakeDetector {
     this.melBuffer = []
     this.embBuffer = []
     this.debugPeak = 0
+    this.candidate = null
     // ...and force a fresh cooldown after every turn — the assistant's tail audio
     // can still be echoing in the room. `InvokeGateDetector` opts out
     // (`resetCooldown: false`): the on-device gate already de-bounced the
@@ -343,7 +353,10 @@ export class OpenWakeWordDetector implements WakeDetector {
         this.debugPeak = 0
       }
 
-      if (score >= this.config.threshold && now - this.lastFireAt >= this.config.cooldownMs) {
+      const fires = score >= this.config.threshold && now - this.lastFireAt >= this.config.cooldownMs
+      this.trackCandidate(score, now, fires)
+
+      if (fires) {
         this.lastFireAt = now
         this.fireAt = now
         // Keep the rolling buffer — it already holds the run-up to the phrase and
@@ -355,6 +368,32 @@ export class OpenWakeWordDetector implements WakeDetector {
       // A single bad inference must not kill the detector; a persistent failure
       // surfaces through onError so the UI can show "wake word: error".
       this.handlers?.onError?.(cause instanceof Error ? cause : new Error(String(cause)))
+    }
+  }
+
+  /** Group per-frame scores into candidate episodes and report each once it
+   *  closes. A fire closes its episode at once — detection suspends right after,
+   *  and `takeRetainedAudio` will clear the ring the clip is read from. */
+  private trackCandidate(score: number, now: number, fires: boolean): void {
+    const threshold = this.config.candidateThreshold
+    if (threshold === undefined || !this.handlers?.onCandidate) return
+    let episode = this.candidate
+    if (score >= threshold) {
+      if (!episode) episode = this.candidate = { startedAt: now, peak: 0, quiet: 0 }
+      episode.peak = Math.max(episode.peak, score)
+      episode.quiet = 0
+    } else if (episode) {
+      episode.quiet += 1
+    }
+    if (!episode) return
+    if (fires || episode.quiet >= CANDIDATE_HANG_FRAMES || now - episode.startedAt >= CANDIDATE_MAX_MS) {
+      this.candidate = null
+      const event: WakeCandidate = {
+        peak: episode.peak,
+        fired: fires,
+        pcm: floatToPcm16Base64(this.preroll.readLast(CANDIDATE_CLIP_SECONDS)),
+      }
+      this.handlers.onCandidate(event)
     }
   }
 }

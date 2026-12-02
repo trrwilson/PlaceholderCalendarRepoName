@@ -927,6 +927,9 @@ class WakeWordConfig(BaseModel):
     invoke_gate_host: str = ""
     invoke_gate_audio_port: int = 5004
     invoke_gate_control_port: int = 5005
+    # Cascade stage 1: episodes peaking at or above this are reported to
+    # ``POST /api/voice/wake/candidate`` (logging + optional capture only).
+    candidate_threshold: float = 0.3
 
 
 class WakeConfigUpdate(BaseModel):
@@ -972,6 +975,19 @@ class VoiceMicDiagnostic(BaseModel):
 
     event: str = Field(min_length=1, max_length=40)
     details: dict[str, str | int | float | bool | None] = Field(default_factory=dict, max_length=40)
+
+
+class WakeCandidate(BaseModel):
+    """One stage-1 wake candidate from the kiosk (``POST /api/voice/wake/candidate``):
+    a detector episode that peaked at or above the candidate threshold, whether
+    or not it fired, with its audio for the optional offline capture."""
+
+    provider: str = Field(min_length=1, max_length=40)
+    peak: float = Field(ge=0, le=1)
+    threshold: float = Field(ge=0, le=1)
+    fired: bool
+    # Base64 PCM16, 16 kHz mono — about 2.5 s; capped at ~5 s.
+    pcm: str = Field(default="", max_length=220_000)
 
 
 class VoiceDebugCaptureStored(BaseModel):

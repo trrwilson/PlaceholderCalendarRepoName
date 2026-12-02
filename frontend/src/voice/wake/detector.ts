@@ -46,6 +46,11 @@ export interface WakeDetectorConfig {
   /** Ignore further detections for this long after one fires. */
   cooldownMs: number
   /**
+   * Cascade stage 1: report every score episode peaking at or above this as a
+   * candidate (`onCandidate`), fired or not. Logging only. Omit to disable.
+   */
+  candidateThreshold?: number
+  /**
    * Layer the on-device Invoke gate in front of the selected detector: the
    * Invoke gates its audio egress and this end only activates when the gate
    * window *and* the base detector both accept. Default off.
@@ -60,6 +65,16 @@ export interface WakeEvent {
   at: number
 }
 
+/** One stage-1 candidate: a score episode that reached `candidateThreshold`. */
+export interface WakeCandidate {
+  /** Highest score in the episode. */
+  peak: number
+  /** The episode ended in an activation. */
+  fired: boolean
+  /** ~2.5 s of audio ending at the episode's close, base64 PCM16 16 kHz mono. */
+  pcm: string
+}
+
 export interface WakeDetector {
   /**
    * Load the model, acquire the shared microphone, and begin listening.
@@ -70,6 +85,7 @@ export interface WakeDetector {
   start(handlers: {
     onWake: (event: WakeEvent) => void
     onScore?: (score: number) => void
+    onCandidate?: (candidate: WakeCandidate) => void
     onError?: (error: Error) => void
   }): Promise<void>
   /** Pause detection (a voice turn is running / the assistant is speaking) but keep the model warm. */

@@ -478,11 +478,15 @@ captures in `backend/voice-captures/` (one per turn that opened):
 
 A detection logs `keyword recognised` and marks its burst `wake=YES`.
 
-To replay misses, set `MISSION_CONTROL_WAKE_MISS_CAPTURE_UNTIL` to a local time a
-day or two out: until then the relay saves every 0.4–3 s burst (0.5 s lead-in) to
-`backend/wake-captures/<stamp>-hit|miss.wav`, newest 300 kept. Score them with
-`python -m scripts.benchmark_wake --positives <dir of the misses> …` against each
-`.table`. It is room audio on disk: clear the setting and delete the folder after. A failed
+openWakeWord candidates (wake cascade stage 1, `docs/wake-word-cascade-plan.md`):
+every score episode peaking at or above `MISSION_CONTROL_WAKE_CANDIDATE_THRESHOLD`
+(default 0.3) logs `wake: candidate … peak=… fired=YES|no`, fired or not. To collect
+them for labelling, set `MISSION_CONTROL_WAKE_CANDIDATE_CAPTURE_UNTIL` to a local
+time a day or two out: until then each candidate's last ~2.5 s is saved to
+`backend/wake-captures/<stamp>-<peak×100>-fired|cand.wav`, newest 500 kept, never
+while privacy mode is on. It is room audio on disk: clear the setting and delete the
+folder after. (The Azure relay's burst capture this replaced is gone; its burst
+level lines remain.) A failed
 turn does not keep wake deaf: the error card stays up, but the detector is live and
 the next wake phrase dismisses it and starts a turn.
 
