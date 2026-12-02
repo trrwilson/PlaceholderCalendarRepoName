@@ -965,6 +965,15 @@ class VoiceDebugCapture(BaseModel):
     transcript: dict[str, str] | None = None
 
 
+class VoiceMicDiagnostic(BaseModel):
+    """One microphone-stream event from the kiosk (``POST /api/voice/debug/mic``):
+    which device and settings the browser actually bound, so per-page-load
+    capture differences show up in the voice trace."""
+
+    event: str = Field(min_length=1, max_length=40)
+    details: dict[str, str | int | float | bool | None] = Field(default_factory=dict, max_length=40)
+
+
 class VoiceDebugCaptureStored(BaseModel):
     """Where ``POST /api/voice/debug/capture`` wrote the WAV."""
 

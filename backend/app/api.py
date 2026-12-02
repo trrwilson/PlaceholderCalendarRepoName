@@ -70,6 +70,7 @@ from app.models import (
     VoiceConfigUpdate,
     VoiceDebugCapture,
     VoiceDebugCaptureStored,
+    VoiceMicDiagnostic,
     VoiceProviderInfo,
     VoiceToken,
     VoiceTokenRequest,
@@ -555,6 +556,18 @@ def voice_debug_capture(request: Request, body: VoiceDebugCapture) -> VoiceDebug
     except VoiceCaptureError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return VoiceDebugCaptureStored(path=str(path))
+
+
+@router.post("/voice/debug/mic", status_code=204)
+def voice_debug_mic(request: Request, body: VoiceMicDiagnostic) -> None:
+    """Write one kiosk microphone-stream event (device, echo cancellation, rate…)
+    to the voice trace. Diagnostics only — no household state — so, like the
+    debug capture above, LAN-gated but not privacy-locked."""
+    from app.voice.trace import note
+
+    _require_local(request)
+    details = json.dumps(body.details, sort_keys=True, default=str)[:1500]
+    note(f"mic: {body.event} {details}")
 
 
 # -- local / hybrid voice pipeline (experimental) ---------------------------

@@ -735,3 +735,24 @@ def test_debug_capture_gated_to_local_network(
     get_settings.cache_clear()
     response = client.post("/api/voice/debug/capture", json=_capture_payload())
     assert response.status_code == 403
+
+
+def test_debug_mic_writes_the_stream_settings_to_the_trace(
+    client: TestClient, voice_env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import app.voice.trace as trace
+
+    lines: list[str] = []
+    monkeypatch.setattr(trace, "note", lines.append)
+    body = {"event": "acquired", "details": {"label": "XVF3800", "echoCancellation": False}}
+    assert client.post("/api/voice/debug/mic", json=body).status_code == 204
+    assert lines == ['mic: acquired {"echoCancellation": false, "label": "XVF3800"}']
+
+
+def test_debug_mic_gated_to_local_network(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("MISSION_CONTROL_ALLOW_REMOTE_AUTH", raising=False)
+    get_settings.cache_clear()
+    response = client.post("/api/voice/debug/mic", json={"event": "acquired"})
+    assert response.status_code == 403

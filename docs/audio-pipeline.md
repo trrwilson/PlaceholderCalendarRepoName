@@ -467,6 +467,7 @@ captures in `backend/voice-captures/` (one per turn that opened):
 | `burst … peak<0.1 … wake=no` | Too quiet at the spotter: distance or device gain (see **The array's own configuration**). |
 | No burst, inside a `suspended (voice turn)` … `resumed after N s` pair | Spoken while the previous turn (including its reply playout) was still running: the recogniser is deliberately not fed. The browser also drops detections for `WAKE_WORD_COOLDOWN_MS` after each resume. |
 | No burst at all, relay up and not suspended | The audio never arrived (check the session lines above). |
+| `mic: acquired {…}` / `mic: released` / `mic: levels {…}` | One per kiosk mic-stream open (device label, granted `echoCancellation` / `sampleRate` / `channelCount` vs. the requested ones, `bargeIn`), close, and a once-a-minute peak / clip % summary. Compare two page loads that behaved differently line by line. |
 | `burst 10.0s` lines back to back | Continuous background (TV, audiobook); the floor in the next short burst shows how loud. |
 
 A detection logs `keyword recognised` and marks its burst `wake=YES`.

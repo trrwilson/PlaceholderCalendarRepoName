@@ -77,7 +77,7 @@ vi.mock('../providers', () => ({
 }))
 
 vi.mock('../audio', () => ({
-  micSource: { setEchoCancellation: h.setEchoCancellation },
+  micSource: { setEchoCancellation: h.setEchoCancellation, onDiagnostic: () => () => {} },
   MicCapture: class {
     activate = vi.fn()
     start = (_chunk: (b: string) => void, onLevel?: (rms: number) => void) => {

@@ -279,6 +279,20 @@ describe('MicSource input device', () => {
     sub.unsubscribe()
   })
 
+  it('reports what each stream open actually bound, and its release', async () => {
+    const mic = new MicSource()
+    const events: { event: string; details: Record<string, unknown> }[] = []
+    mic.onDiagnostic((d) => events.push(d))
+    mic.setEchoCancellation(false)
+    const sub = await mic.subscribe(() => {})
+    const acquired = events.find((e) => e.event === 'acquired')
+    expect(acquired?.details.requestedEchoCancellation).toBe(false)
+    expect(acquired?.details.label).toBe('CABLE Output (VB-Audio Virtual Cable)')
+    expect(acquired?.details).toHaveProperty('contextSampleRate')
+    sub.unsubscribe()
+    expect(events[events.length - 1]).toEqual({ event: 'released', details: { reason: 'idle' } })
+  })
+
   it('does not touch getUserMedia when the device changes while idle', () => {
     const mic = new MicSource()
     mic.setInputDeviceId('cable-1', true)

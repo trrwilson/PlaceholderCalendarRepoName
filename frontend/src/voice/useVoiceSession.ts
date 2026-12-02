@@ -1090,6 +1090,20 @@ export function useVoiceSession({
     micSource.setEchoCancellation(!bargeIn)
   }, [bargeIn])
 
+  // Mic-stream diagnostics to the backend voice trace (`POST /api/voice/debug/mic`):
+  // which device and settings each page load actually bound, plus a per-minute
+  // level summary. Best effort — a failed POST is dropped.
+  useEffect(() => {
+    const url = `${apiBaseUrl.replace(/\/$/, '')}/api/voice/debug/mic`
+    return micSource.onDiagnostic(({ event, details }) => {
+      void fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ event, details: { ...details, bargeIn: bargeInRef.current } }),
+      }).catch(() => {})
+    })
+  }, [apiBaseUrl])
+
   const setBargeIn = useCallback((enabled: boolean) => {
     writeBargeInPref(enabled)
     setBargeInState(enabled)

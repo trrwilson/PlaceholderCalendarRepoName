@@ -86,6 +86,12 @@ export class MicSource {
   // only become readable once the page has held a grant, so `useAudioInput`
   // re-enumerates on this signal.
   private readonly streamListeners = new Set<() => void>()
+  private readonly diagnosticListeners = new Set<(diagnostic: MicDiagnostic) => void>()
+  // Once-a-minute level summary, rolled up from the 2 s gain windows.
+  private levelPeak = 0
+  private levelClipped = 0
+  private levelSamples = 0
+  private levelWindows = 0
 
   /**
    * Create/resume the `AudioContext` synchronously inside a user gesture, so a
@@ -164,6 +170,26 @@ export class MicSource {
    * function. Used by `useAudioInput` to re-read device labels once a grant
    * exists.
    */
+  /** Subscribe to stream events for remote diagnostics: what the browser
+   * actually bound on each (re)acquire, a release, and a once-a-minute level
+   * summary. Returns an unsubscribe function. */
+  onDiagnostic(listener: (diagnostic: MicDiagnostic) => void): () => void {
+    this.diagnosticListeners.add(listener)
+    return () => {
+      this.diagnosticListeners.delete(listener)
+    }
+  }
+
+  private emitDiagnostic(event: MicDiagnostic['event'], details: MicDiagnostic['details']): void {
+    for (const listener of this.diagnosticListeners) {
+      try {
+        listener({ event, details })
+      } catch {
+        // a diagnostics listener must never break capture
+      }
+    }
+  }
+
   onStreamChange(listener: () => void): () => void {
     this.streamListeners.add(listener)
     return () => {
@@ -200,6 +226,7 @@ export class MicSource {
     this.stream = null
     this.context = null
     this.notifyStreamChange()
+    this.emitDiagnostic('released', { reason: 'reacquire' })
     if (!hadListeners) return
     try {
       await this.ensureRunning()
@@ -233,6 +260,19 @@ export class MicSource {
     this.gainLoggedAt = now
     const stats = this.inputGain.readStats()
     this.lastGainStats = stats
+    // Roll the 2 s windows into a once-a-minute summary for the backend trace.
+    this.levelPeak = Math.max(this.levelPeak, stats.peak)
+    this.levelClipped += stats.clipped
+    this.levelSamples += stats.samples
+    this.levelWindows += 1
+    if (this.levelWindows * GAIN_LOG_INTERVAL_MS >= 60_000) {
+      this.emitDiagnostic('levels', {
+        peak: round(this.levelPeak),
+        clipPct: this.levelSamples ? round((this.levelClipped / this.levelSamples) * 100, 3) : 0,
+        gainDb: stats.db,
+      })
+      this.levelPeak = this.levelClipped = this.levelSamples = this.levelWindows = 0
+    }
     if (!traceEnabled()) return
     console.info('[voice] mic input level', {
       gainDb: stats.db,
@@ -319,6 +359,24 @@ export class MicSource {
         // Silent (the processor emits nothing) but keeps the worklet in the
         // active rendering graph so frames are not delayed.
         this.node.connect(context.destination)
+        // What the browser actually bound — requested vs. granted constraints.
+        const settings = (track?.getSettings?.() ?? {}) as Record<string, unknown>
+        const granted: MicDiagnostic['details'] = {}
+        for (const [key, value] of Object.entries(settings)) {
+          if (['string', 'number', 'boolean'].includes(typeof value)) {
+            granted[key] = value as string | number | boolean
+          }
+        }
+        this.emitDiagnostic('acquired', {
+          ...granted,
+          label: track?.label || null,
+          requestedDeviceId: this.inputDeviceId,
+          requestedStrict: this.inputDeviceStrict,
+          requestedEchoCancellation: this.echoCancellation,
+          contextSampleRate: rate,
+          contextState: context.state,
+          gainDb: this.inputGain.db,
+        })
       })().finally(() => {
         this.starting = null
       })
@@ -338,7 +396,14 @@ export class MicSource {
     this.stream = null
     this.context = null
     this.notifyStreamChange()
+    this.emitDiagnostic('released', { reason: 'idle' })
   }
+}
+
+/** One microphone-stream event for the backend voice trace (see `useVoiceSession`). */
+export interface MicDiagnostic {
+  event: 'acquired' | 'released' | 'levels'
+  details: Record<string, string | number | boolean | null>
 }
 
 /** Process-wide shared microphone. */
