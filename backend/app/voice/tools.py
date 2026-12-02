@@ -155,10 +155,9 @@ TOOL_DECLARATIONS: list[dict[str, Any]] = [
                 "duration_minutes": {
                     "type": "NUMBER",
                     "description": (
-                        "Minutes from now until it fires (accepts fractions). "
-                        "Spoken fractions are decimals: 'four and a half minutes' is 4.5, "
-                        "'an hour and a half' is 90, 'two and a quarter' is 2.25 — never "
-                        "run the words together into one number ('four and a half' is not 45)."
+                        "Minutes from now until it fires, as the person said it "
+                        "(accepts fractions; a spoken fraction is a decimal, never "
+                        "digits run together). Never invent a duration."
                     ),
                 },
                 "fires_at": {
@@ -189,7 +188,7 @@ TOOL_DECLARATIONS: list[dict[str, Any]] = [
             "properties": {
                 "add_minutes": {
                     "type": "NUMBER",
-                    "description": ("Minutes to add (accepts fractions: 'two and a half' is 2.5)."),
+                    "description": "Minutes to add (accepts fractions).",
                 }
             },
             "required": ["add_minutes"],

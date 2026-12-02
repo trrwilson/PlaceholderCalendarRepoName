@@ -465,7 +465,13 @@ captures in `backend/voice-captures/` (one per turn that opened):
 | No burst at all, relay up and not suspended | The audio never arrived (check the session lines above). |
 | `burst 10.0s` lines back to back | Continuous background (TV, audiobook); the floor in the next short burst shows how loud. |
 
-A detection logs `keyword recognised` and marks its burst `wake=YES`. A failed
+A detection logs `keyword recognised` and marks its burst `wake=YES`.
+
+To replay misses, set `MISSION_CONTROL_WAKE_MISS_CAPTURE_UNTIL` to a local time a
+day or two out: until then the relay saves every 0.4–3 s burst (0.5 s lead-in) to
+`backend/wake-captures/<stamp>-hit|miss.wav`, newest 300 kept. Score them with
+`python -m scripts.benchmark_wake --positives <dir of the misses> …` against each
+`.table`. It is room audio on disk: clear the setting and delete the folder after. A failed
 turn does not keep wake deaf: the error card stays up, but the detector is live and
 the next wake phrase dismisses it and starts a turn.
 

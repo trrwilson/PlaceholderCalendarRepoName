@@ -276,3 +276,44 @@ def test_burst_tracker_flush_closes_an_open_burst() -> None:
     tracker.feed(_tone(0.5, 0.001) + _tone(0.6, 0.3))
     assert "burst 0.6s" in (tracker.flush() or "")
     assert tracker.flush() is None
+
+
+def test_burst_tracker_keeps_phrase_length_clips_with_lead_in() -> None:
+    from app.voice.wake_azure import BurstTracker
+
+    tracker = BurstTracker(keep_audio=True)
+    tracker.feed(_tone(1.0, 0.001) + _tone(0.8, 0.3))
+    tracker.note_wake()
+    tracker.feed(_tone(1.0, 0.001))
+    (woke, pcm) = tracker.clips[0]
+    assert woke is True
+    # 0.5 s lead-in (incl. the first loud frame) + the rest of the burst + the hang.
+    assert 1.5 * 32_000 <= len(pcm) <= 2.1 * 32_000
+
+
+def test_burst_tracker_skips_long_bursts_and_keeps_nothing_by_default() -> None:
+    from app.voice.wake_azure import BurstTracker
+
+    talker = BurstTracker(keep_audio=True)
+    talker.feed(_tone(0.5, 0.001) + _tone(5.0, 0.3) + _tone(1.0, 0.001))
+    assert talker.clips == []  # 5 s is conversation, not a wake attempt
+
+    default = BurstTracker()
+    default.feed(_tone(0.5, 0.001) + _tone(0.8, 0.3) + _tone(1.0, 0.001))
+    assert default.clips == []
+
+
+def test_miss_capture_window_and_pruning(tmp_path) -> None:
+    from datetime import datetime
+
+    from app.voice.wake_azure import _miss_capture_active, _write_clip
+
+    now = datetime(2026, 12, 1, 12, 0)
+    assert _miss_capture_active("2026-12-02T12:00", now)
+    assert not _miss_capture_active("2026-12-01T11:00", now)
+    assert not _miss_capture_active("", now)
+    assert not _miss_capture_active("not a time", now)
+
+    for _ in range(4):
+        _write_clip(tmp_path, False, b"\0\0" * 160, keep=3)
+    assert len(list(tmp_path.glob("*-miss.wav"))) == 3

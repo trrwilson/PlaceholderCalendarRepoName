@@ -597,6 +597,14 @@ class Settings(BaseSettings):
     # be read after the fact. Relative to the backend working directory; empty
     # disables the file (console only).
     voice_trace_file: str = "voice-trace.log"
+    # Temporary wake-miss capture, for diagnosing keyword misses offline. While
+    # the clock is before this local ISO time ("2026-12-03T18:00"), the azure wake
+    # relay writes every phrase-length sound burst it hears (0.4-3 s, with 0.5 s of
+    # lead-in) as a 16 kHz WAV named ...-hit / ...-miss. This is room audio on
+    # disk: leave empty (the default) except for a bounded investigation.
+    wake_miss_capture_until: str = ""
+    wake_miss_capture_dir: str = "wake-captures"
+    wake_miss_capture_keep: int = 300
 
     # -- Voice assistant: Local / Hybrid pipeline (experimental) -----------
     # A fifth "provider" (`MISSION_CONTROL_VOICE_PROVIDER=local`) that runs

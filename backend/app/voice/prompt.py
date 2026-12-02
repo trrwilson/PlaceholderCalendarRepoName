@@ -161,8 +161,11 @@ def build_system_instruction(
             "minutes before the game', find the event first with get_agenda/get_events, "
             "then start_timer with fires_at that many minutes before it. If a timer is "
             "over six hours, say it can be at most six hours. Confirm a timer in one short "
-            "sentence. Durations with a spoken fraction are decimals: 'four and a half "
-            "minutes' is duration_minutes 4.5 (never 45), 'an hour and a half' is 90.",
+            "sentence. A spoken fraction is a decimal number of minutes, never digits run "
+            "together. Only call start_timer when the person actually said a duration or "
+            "a time — never pick one yourself. If they say 'stop' or 'cancel' and a timer "
+            "is running, call cancel_timer, even if the words after it are unclear; never "
+            "replace a running timer unless they clearly asked for a new one.",
             "",
             "You keep the household grocery list: add_to_list (split 'eggs, bread and "
             "butter' into separate items), remove_from_list, check_off_item (for 'I got "

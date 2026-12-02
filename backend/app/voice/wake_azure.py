@@ -29,7 +29,11 @@ import base64
 import contextlib
 import json
 import math
+import wave
 from array import array
+from collections import deque
+from datetime import datetime
+from pathlib import Path
 
 from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketState
 
@@ -52,6 +56,11 @@ _BURST_HANG_FRAMES = 7  # 700 ms below the bar closes a burst
 _BURST_MIN_FRAMES = 3  # shorter than 300 ms (a click, a clatter) is not logged
 _BURST_MAX_FRAMES = 100  # continuous sound (a TV, an audiobook) is logged in 10 s chunks
 _FLOOR_ALPHA = 0.05  # EMA weight for the room floor, updated on quiet frames only
+# Temporary miss capture (`wake_miss_capture_until`): phrase-length bursts only,
+# with a little lead-in so the start of "Mission" is kept.
+_CLIP_PRE_FRAMES = 5  # 500 ms before the burst
+_CLIP_MIN_FRAMES = 4  # 0.4 s
+_CLIP_MAX_FRAMES = 30  # 3 s — longer is conversation or background, not a wake attempt
 
 
 class BurstTracker:
@@ -60,9 +69,17 @@ class BurstTracker:
     Fed raw PCM16 as it arrives; returns a one-line summary when a burst closes:
     duration, peak, loudest-frame RMS, the room floor before it, and whether the
     keyword fired during it. Pure — no I/O — so it is unit-testable.
+
+    With ``keep_audio``, each phrase-length burst's PCM (plus a short lead-in) is
+    queued on ``clips`` as ``(woke, pcm)`` for the relay to write out.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, keep_audio: bool = False) -> None:
+        self.keep_audio = keep_audio
+        self.clips: list[tuple[bool, bytes]] = []
+        self._raw = b""
+        self._lead: deque[bytes] = deque(maxlen=_CLIP_PRE_FRAMES)
+        self._clip: list[bytes] = []
         self._pending: list[float] = []
         self.floor: float | None = None
         self._frames = 0
@@ -77,14 +94,22 @@ class BurstTracker:
     def flush(self) -> str | None:
         """Close any open burst now (the feed is about to stop, e.g. a suspend)."""
         self._pending = []
+        self._raw = b""
         return self._close() if self._frames else None
 
     def feed(self, pcm: bytes) -> list[str]:
         samples = array("h", pcm[: len(pcm) // 2 * 2])  # PCM16, native (little-endian) order
         self._pending.extend(v / 32768 for v in samples)
+        self._raw += pcm[: len(samples) * 2]
         lines: list[str] = []
         while len(self._pending) >= _FRAME_SAMPLES:
             frame, self._pending = self._pending[:_FRAME_SAMPLES], self._pending[_FRAME_SAMPLES:]
+            raw, self._raw = self._raw[: _FRAME_SAMPLES * 2], self._raw[_FRAME_SAMPLES * 2 :]
+            if self.keep_audio:
+                if self._frames:
+                    self._clip.append(raw)
+                else:
+                    self._lead.append(raw)
             rms = math.sqrt(sum(v * v for v in frame) / len(frame))
             line = self._frame(rms, max(abs(v) for v in frame))
             if line:
@@ -94,6 +119,10 @@ class BurstTracker:
     def _frame(self, rms: float, peak: float) -> str | None:
         bar = max(_BURST_MIN_RMS, (self.floor or 0.0) * _BURST_FLOOR_MULT)
         if rms >= bar:
+            if self._frames == 0 and self.keep_audio:
+                # The lead-in ends with this frame (appended to `_lead` above).
+                self._clip = list(self._lead)
+                self._lead.clear()
             self._frames += 1
             self._quiet_run = 0
             self._peak = max(self._peak, peak)
@@ -119,10 +148,39 @@ class BurstTracker:
                 f"rms={self._max_rms:.4f} floor={self.floor or 0.0:.5f} "
                 f"wake={'YES' if self._woke else 'no'}"
             )
+        if self.keep_audio and _CLIP_MIN_FRAMES <= self._frames <= _CLIP_MAX_FRAMES:
+            self.clips.append((self._woke, b"".join(self._clip)))
+        self._clip = []
         self._frames = self._quiet_run = 0
         self._peak = self._max_rms = 0.0
         self._woke = False
         return line
+
+
+def _miss_capture_active(until: str, now: datetime | None = None) -> bool:
+    """True while ``wake_miss_capture_until`` (local ISO time) is in the future."""
+    if not until:
+        return False
+    try:
+        return (now or datetime.now()) < datetime.fromisoformat(until)
+    except ValueError:
+        return False
+
+
+def _write_clip(directory: Path, woke: bool, pcm: bytes, keep: int) -> Path:
+    """Write one burst as a 16 kHz mono WAV and prune the oldest beyond ``keep``."""
+    directory.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")[:-3]
+    path = directory / f"{stamp}-{'hit' if woke else 'miss'}.wav"
+    with wave.open(str(path), "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(_SAMPLE_RATE)
+        out.writeframes(pcm)
+    if keep > 0:
+        for old in sorted(directory.glob("*.wav"))[:-keep]:
+            old.unlink(missing_ok=True)
+    return path
 
 
 async def _safe_send_json(ws: WebSocket, payload: dict) -> None:
@@ -197,7 +255,24 @@ async def run_wake_relay(client: WebSocket) -> None:
 
     _arm()
     note("wake relay: azure keyword recogniser armed")
-    bursts = BurstTracker()
+    capture_dir = Path(settings.wake_miss_capture_dir)
+    bursts = BurstTracker(keep_audio=_miss_capture_active(settings.wake_miss_capture_until))
+    if bursts.keep_audio:
+        note(
+            f"wake relay: capturing phrase-length bursts to {capture_dir} until "
+            f"{settings.wake_miss_capture_until}"
+        )
+
+    def _drain_clips() -> None:
+        if not bursts.clips:
+            return
+        clips, bursts.clips = bursts.clips, []
+        if not _miss_capture_active(settings.wake_miss_capture_until):
+            bursts.keep_audio = False  # the window closed mid-session
+            return
+        for woke, pcm in clips:
+            with contextlib.suppress(OSError):
+                _write_clip(capture_dir, woke, pcm, settings.wake_miss_capture_keep)
 
     async def _pump_client() -> None:
         suspended = False
@@ -219,12 +294,14 @@ async def run_wake_relay(client: WebSocket) -> None:
                         push_stream.write(data)
                         for line in bursts.feed(data):
                             note(line)
+                        _drain_clips()
             elif kind == "suspend":
                 if not suspended:
                     # A wake phrase spoken from here until `resumed` never reaches
                     # the recogniser — the window to check a "no response" against.
                     if line := bursts.flush():
                         note(line)
+                    _drain_clips()
                     suspended_at = loop.time()
                     note("wake relay: suspended (voice turn)")
                 suspended = True

@@ -160,3 +160,12 @@ def test_system_instruction_treats_the_wake_phrase_as_address_not_content() -> N
     text = build_system_instruction(NOW, ["Travis"], None)
     assert '"Mission Control" to get your attention' in text
     assert "not part of their question" in text
+
+
+def test_system_instruction_guards_timers_against_invented_durations() -> None:
+    """A misheard "stop the timer" ("stop the cleaning") once started a 75-minute
+    timer; "set a timer" with no duration once got 45."""
+    text = build_system_instruction(NOW, ["Travis"], None)
+    assert "never pick one yourself" in text
+    assert "call cancel_timer, even if the words after it are unclear" in text
+    assert "never replace a running timer" in text
