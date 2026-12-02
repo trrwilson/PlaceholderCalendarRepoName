@@ -1,0 +1,85 @@
+---
+status: plan
+summary: Multi-stage wake-word detection (candidate -> local verification -> cloud verification) to cut false accepts without losing correct accepts.
+---
+
+# Wake-word cascade — plan
+
+Start here in a fresh session. Background, measurements and the current single-stage
+setup are in `wake-word-provider-bakeoff.md` ("Retrain on the kiosk"), the training
+environment in `wake-word-model-training-notes.md`, and the audio chain in
+`audio-pipeline.md`.
+
+## Why
+
+One openWakeWord model with one threshold hits a floor. On 2026-12-02 at threshold
+0.5, a video game on 5.1 speakers around a corner woke the kiosk ~40 times overnight
+(quiet speech, peaks 0.04–0.07; two scored 0.90 / 0.98), while genuine attempts'
+true peaks were 0.79–0.998. Raising the threshold to 0.8 trades a few correct accepts
+for most — not all — false accepts. Production systems (Apple "Hey Siri" two-pass,
+Amazon cloud-side wake verification) use a cascade instead: cheap and permissive
+first, heavier and stricter only on candidates, user-facing experience only after
+the last stage accepts.
+
+## Current state (2026-12-02)
+
+- Stage 1 exists: openWakeWord in the browser (`frontend/src/voice/wake/openWakeWord.ts`,
+  feature pipeline matched to the reference), model retrained on the kiosk
+  (`frontend/public/models/wake/mission_control.onnx`, git-ignored). Threshold 0.8 in
+  `backend/.env`; per-display slider 0.4–0.9 in Settings → Voice.
+- Stage 3 partly exists: a wake turn holds its reply (audio, tool calls, completion)
+  until a final transcript carries a command, else drops silently after 2.5 s
+  (`useVoiceSession.ts`, `REPLY_HOLD_GRACE_MS`).
+- Observability: `backend/voice-trace.log` has `mic: wake-score` (per-second peak
+  ≥ 0.3), `mic: wake-fired`, `mic: acquired/levels`. Voice captures
+  (`backend/voice-captures/`, keep 60) hold each turn's audio incl. the pre-roll —
+  the false wakes of 2026-12-02 00:03–03:13 and 08:17/08:37 are there.
+- A fire's score is the first frame over threshold, not the peak (the detector
+  suspends on fire). Get true peaks offline with the reference model
+  (`C:\Users\trrwi\tools\wake-training\peaks.py`).
+
+## Design
+
+| Stage | Tuned for | Runs | UX |
+| --- | --- | --- | --- |
+| 1 candidate | recall; tens of FAs/min OK | browser openWakeWord, low threshold (~0.3–0.4) | none |
+| 2 local verify | balanced; a few FAs/hour | backend, ~2 s around the candidate: (a) openWakeWord **custom verifier** trained on household clips; (b) local faster-whisper + fuzzy phonetic match on "mission control" | tentative cue (faint) |
+| 3 cloud verify | precision | the voice session itself: reply/tools/full UI only once the cloud transcript shows a command (optionally a fuzzy wake-phrase match) | full "Listening" + reply |
+
+- **2a custom verifier:** openWakeWord's `custom_verifier_models` — a logistic
+  regression on its embeddings, trained from a few dozen real positives (household
+  "Mission Control") and negatives (game audio, the assistant's own voice, room
+  noise). Cheapest, most targeted cut.
+- **2b phonetic check:** `faster-whisper` is already a backend dependency (local
+  voice path, `app/voice/local/`). Fuzzy-match tolerant of the observed mishearings
+  ("edition/position/ignition/magician control"). Independent of the oWW embedding.
+- Combine 2a + 2b (both, or a weighted score).
+- **Latency:** start token + session connect speculatively at stage 1 (discard on
+  reject); at stage-2 accept stream pre-roll + live audio and show the tentative cue;
+  full UX at stage-3 accept, normally within the first second of the command.
+- Stage 2 is a new backend endpoint (LAN-gated; diagnostics-style, not privacy-locked)
+  taking the candidate audio; keep it a small typed addition per `backend/AGENTS.md`.
+
+## Steps
+
+1. **Candidate logging + capture, no behaviour change.** Report stage-1 candidates at
+   a low threshold (score, time) to the trace and save ~2.5 s of their audio (move the
+   temporary capture from the retired Azure relay — `MISSION_CONTROL_WAKE_MISS_CAPTURE_*`,
+   `app/voice/wake_azure.py` `BurstTracker` — to stage-1 candidates). Room audio on
+   disk: time-bounded, git-ignored, delete after.
+2. **Label + train 2a.** Semi-automatic labels with local Whisper (as in
+   `tools\wake-training\real_labels.csv`), hand-check the borderline ones; train the
+   verifier in the WSL env (`/root/wakeword`).
+3. **Shadow mode.** Run 2a (+ 2b) on every candidate and log the decision alongside
+   what the single threshold did — for a day or two — before it gates anything.
+4. **Per-stage curves.** Recall vs FA for each stage from the labelled corpus; pick
+   operating points.
+5. **Gate on it:** stage 1 low threshold, stage-2 accept opens the turn with the
+   tentative cue, stage-3 (extend the reply hold) commits. Update `docs/voice-commands.md`,
+   `docs/audio-pipeline.md` and the bake-off doc.
+
+## Open questions
+
+- Tentative-cue design (frontend/AGENTS.md: event legibility, no chrome noise).
+- Whether stage 2 needs a GPU at all (expect CPU int8 to be enough for 2 s windows).
+- Retraining the stage-1 model with game audio as hard negatives — complementary.
