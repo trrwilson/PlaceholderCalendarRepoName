@@ -95,3 +95,22 @@ def test_capture_window_and_pruning(tmp_path) -> None:
     for _ in range(4):
         write_clip(tmp_path, "cand", b"\0\0" * 160, keep=3)
     assert len(list(tmp_path.glob("*-cand.wav"))) == 3
+
+
+def test_candidate_carries_xvf_telemetry(
+    monkeypatch: pytest.MonkeyPatch, tmp_path, lines: list[str]
+) -> None:
+    import app.voice.xvf_telemetry as xvf
+
+    monkeypatch.setenv("MISSION_CONTROL_ALLOW_REMOTE_AUTH", "true")
+    monkeypatch.setenv("MISSION_CONTROL_WAKE_XVF_TELEMETRY", "true")
+    monkeypatch.setenv("MISSION_CONTROL_WAKE_CANDIDATE_CAPTURE_UNTIL", "2999-01-01T00:00")
+    monkeypatch.setenv("MISSION_CONTROL_WAKE_CANDIDATE_CAPTURE_DIR", str(tmp_path))
+    monkeypatch.setattr(xvf, "candidate_telemetry", lambda _s: {"n": 3, "speaker_doa_deg": 108})
+
+    response = TestClient(app).post("/api/voice/wake/candidate", json=_body())
+
+    assert response.status_code == 204
+    assert lines[-1].endswith('xvf={"n":3,"speaker_doa_deg":108}')
+    (sidecar,) = tmp_path.glob("*.json")
+    assert '"speaker_doa_deg": 108' in sidecar.read_text()

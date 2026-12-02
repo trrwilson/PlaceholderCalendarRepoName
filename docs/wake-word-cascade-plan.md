@@ -71,6 +71,13 @@ the last stage accepts.
    disk: time-bounded, git-ignored, delete after. *Done:* `wake: candidate` trace
    lines + `MISSION_CONTROL_WAKE_CANDIDATE_*` (`app/voice/wake_candidates.py`,
    `audio-pipeline.md`).
+   *Exploratory add-on:* `MISSION_CONTROL_WAKE_XVF_TELEMETRY=true` (`.[xvf]` extra)
+   polls the XVF3800 over USB control (~9 Hz, alongside the browser's stream) and
+   appends a per-clip summary (`xvf={...}`: speaker DoA + spread, auto-beam DoA +
+   spread, speech-flag fraction, per-beam speech energy and fixed-beam dominance,
+   AGC gain, AEC convergence) to each candidate line, plus a JSON sidecar beside any
+   captured clip (`app/voice/xvf_telemetry.py`). Log only — to judge whether direction
+   adds anything to the score before it is a feature of 2a / an aggregate threshold.
 2. **Label + train 2a.** Semi-automatic labels with local Whisper (as in
    `tools\wake-training\real_labels.csv`), hand-check the borderline ones; train the
    verifier in the WSL env (`/root/wakeword`).

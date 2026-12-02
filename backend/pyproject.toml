@@ -44,6 +44,14 @@ azure-wake = [
   "azure-cognitiveservices-speech>=1.44,<2.0",
 ]
 
+# USB control reads from the XVF3800 mic array for exploratory wake-candidate
+# telemetry (app/voice/xvf_telemetry.py, MISSION_CONTROL_WAKE_XVF_TELEMETRY).
+# `libusb-package` bundles the libusb DLL Windows lacks.
+xvf = [
+  "pyusb>=1.2,<2.0",
+  "libusb-package>=1.0.26,<2.0",
+]
+
 [build-system]
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"

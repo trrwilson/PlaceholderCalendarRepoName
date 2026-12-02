@@ -69,6 +69,11 @@ async def lifespan(_app: FastAPI):
         from app.todo import start_todo_service
 
         start_todo_service()
+    # Exploratory XVF3800 direction telemetry for wake-candidate logging.
+    if get_settings().wake_xvf_telemetry:
+        from app.voice.xvf_telemetry import start_xvf_telemetry
+
+        start_xvf_telemetry()
     try:
         yield
     finally:
@@ -93,6 +98,10 @@ async def lifespan(_app: FastAPI):
             from app.todo import stop_todo_service
 
             await stop_todo_service()
+        if get_settings().wake_xvf_telemetry:
+            from app.voice.xvf_telemetry import stop_xvf_telemetry
+
+            stop_xvf_telemetry()
 
 
 app = FastAPI(title="Mission Control API", version="0.1.0", lifespan=lifespan)

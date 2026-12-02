@@ -611,6 +611,12 @@ class Settings(BaseSettings):
     wake_candidate_capture_until: str = ""
     wake_candidate_capture_dir: str = "wake-captures"
     wake_candidate_capture_keep: int = 500
+    # Exploratory: poll the XVF3800 array over USB control (~10 Hz) for its
+    # beam azimuths, per-beam speech energy, speech flag, AGC gain and AEC
+    # state, and attach a summary to every wake candidate's trace line (and a
+    # JSON sidecar beside any captured clip), so direction can be evaluated as
+    # a wake signal. Log only; needs ``pip install -e '.[xvf]'``; fails open.
+    wake_xvf_telemetry: bool = False
 
     # -- Voice assistant: Local / Hybrid pipeline (experimental) -----------
     # A fifth "provider" (`MISSION_CONTROL_VOICE_PROVIDER=local`) that runs
