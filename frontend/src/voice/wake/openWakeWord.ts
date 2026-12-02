@@ -52,8 +52,12 @@ const OWW = {
   embeddingDim: 96,
   /** Embeddings the wake model consumes. */
   wakeWindow: 16,
-  /** Audio lookback fed to the melspectrogram each step, in 80 ms frames. */
-  melLookbackFrames: 4,
+  /** Extra samples (3 hops of 160) fed to the melspectrogram ahead of each new
+   *  80 ms step, exactly as openWakeWord's `_streaming_melspectrogram` does —
+   *  so each step yields only its own new mel frames. */
+  melOverlapSamples: 480,
+  /** The melspectrogram model expects int16-range samples, not [-1, 1]. */
+  pcmScale: 32768,
 } as const
 
 /** Seconds of audio retained for pre-roll around an activation. */
@@ -135,6 +139,7 @@ export class OpenWakeWordDetector implements WakeDetector {
 
   private pending = new Float32Array(0)
   private audioWindow: number[] = []
+  private frameChain: Promise<void> = Promise.resolve()
   private melBuffer: number[] = [] // flattened [frames * melBins]
   private embBuffer: number[] = [] // flattened [n * embeddingDim]
   private lastFireAt = 0
@@ -256,7 +261,10 @@ export class OpenWakeWordDetector implements WakeDetector {
     while (merged.length - offset >= OWW.frameSamples) {
       const frameSlice = merged.subarray(offset, offset + OWW.frameSamples)
       offset += OWW.frameSamples
-      void this.processFrame(frameSlice)
+      // One frame at a time, in order: the mel / embedding buffers are streaming
+      // state, and two overlapping async runs could append out of order.
+      const copy = frameSlice.slice()
+      this.frameChain = this.frameChain.then(() => this.processFrame(copy))
     }
     this.pending = merged.slice(offset)
   }
@@ -264,9 +272,14 @@ export class OpenWakeWordDetector implements WakeDetector {
   private async processFrame(frame: Float32Array): Promise<void> {
     if (!this.ort || !this.melModel || !this.embModel || !this.wakeModel) return
     try {
-      // Keep a short rolling audio window for the melspectrogram.
-      for (let i = 0; i < frame.length; i += 1) this.audioWindow.push(frame[i])
-      const maxWindow = OWW.frameSamples * OWW.melLookbackFrames
+      // Mirror openWakeWord's streaming features exactly (utils.py
+      // `_get_melspectrogram` / `_streaming_melspectrogram`): int16-range samples,
+      // and the mel computed over only the new 80 ms plus a 480-sample overlap,
+      // so each step appends just its own frames. Feeding [-1, 1] audio and a
+      // 320 ms window (appending ~29 overlapping frames per step) cut real-clip
+      // scores from ~0.997 to as low as 0.34 (2026-12-01 parity check).
+      for (let i = 0; i < frame.length; i += 1) this.audioWindow.push(frame[i] * OWW.pcmScale)
+      const maxWindow = OWW.frameSamples + OWW.melOverlapSamples
       if (this.audioWindow.length > maxWindow) {
         this.audioWindow.splice(0, this.audioWindow.length - maxWindow)
       }
