@@ -109,6 +109,13 @@ describe('InputGain', () => {
 })
 
 describe('atReferenceGain', () => {
+  it('passes XVF3800 room tone through unscaled at 0 dB software gain', () => {
+    // At the old +20 dB reference this read as 0.06 — over the "still talking"
+    // gate — and turns hung until MAX_LISTEN_MS (2026-12-01).
+    expect(LEVEL_REFERENCE_GAIN_DB).toBe(0)
+    expect(atReferenceGain(0.006, dbToLinear(0))).toBeCloseTo(0.006, 6)
+  })
+
   it('is a no-op at the reference gain', () => {
     const linear = dbToLinear(LEVEL_REFERENCE_GAIN_DB)
     expect(atReferenceGain(0.05, linear)).toBeCloseTo(0.05, 6)

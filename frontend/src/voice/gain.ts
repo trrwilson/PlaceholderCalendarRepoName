@@ -56,8 +56,15 @@ export const DEFAULT_INPUT_GAIN_DB = 0
  * what they were measured to be.
  *
  * Changing this number invalidates those thresholds — re-measure, don't nudge.
+ *
+ * 0 since 2026-12-01: the thresholds were measured on the HK Invoke feed at
+ * +20 dB of software gain, and the XVF3800 now delivers that level in hardware
+ * (mic gain 90, ASR output gain 3). At 20, room tone (0.003–0.011 raw) read as
+ * 0.03–0.11 — over the "still talking" gate — and turns the provider VAD did not
+ * end ran to MAX_LISTEN_MS. Raw XVF3800 levels sit where the old feed did after
+ * its boost: quiet room 0.003–0.006, a dishwasher ~0.02, speech 0.05–0.2.
  */
-export const LEVEL_REFERENCE_GAIN_DB = 20
+export const LEVEL_REFERENCE_GAIN_DB = 0
 
 /** Decibels to a linear amplitude multiplier: 10^(dB/20). */
 export function dbToLinear(db: number): number {

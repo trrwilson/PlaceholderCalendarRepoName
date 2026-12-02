@@ -128,10 +128,12 @@ cycle; `CLEAR_CONFIGURATION 1` + reboot restores factory.
 - The `PP_*` AGC / noise-suppression parameters act only on the communications
   channel and are left at factory (`PP_AGCONOFF 1`, `PP_MIN_NS 0.15`). Re-tune
   them only if that channel is ever captured again.
-- At this level the room floor, as `atReferenceGain` reports it, can exceed
-  `NOISE_FLOOR_CEILING` with steady background speech (an audiobook). If wake turns
-  hang until `MAX_LISTEN_MS` in such a room, re-measure the thresholds on this
-  feed — do not lower the device gain to fit them.
+- With the level now supplied in hardware, `LEVEL_REFERENCE_GAIN_DB` is **0**
+  (was 20, for the Invoke feed's +20 dB software boost). At 20, quiet room tone
+  read 10× too loud, cleared the "still talking" gate, and any turn the provider
+  VAD did not end ran to `MAX_LISTEN_MS` (2026-12-01). Raw XVF3800 levels: quiet
+  room 0.003–0.006, a dishwasher ~0.02, speech 0.05–0.2 — where the old feed sat
+  after its boost, so the existing thresholds apply unchanged.
 
 ## Input device selection
 
@@ -208,7 +210,9 @@ Two consequences worth knowing:
 - The thresholds are properties of the room and the microphone. Re-measure them
   from a capture recorded **at the reference gain**; do not nudge them to
   compensate for a gain change.
-- Changing `LEVEL_REFERENCE_GAIN_DB` invalidates all of them at once.
+- Changing `LEVEL_REFERENCE_GAIN_DB` invalidates all of them at once — unless
+  the microphone path changed underneath it by the same amount, which is what
+  moved it from 20 to 0 for the XVF3800 (see **The array's own configuration**).
 
 ### The end-of-speech gate adapts to a noisy far-field feed
 
