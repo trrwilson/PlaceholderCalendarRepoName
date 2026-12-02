@@ -391,8 +391,15 @@ non-wake bursts captured by the wake relay (`MISSION_CONTROL_WAKE_MISS_CAPTURE_*
 
 Every positive scored ≥ 0.99; the top negatives were 0.64 / 0.52 / 0.42 (the last
 the assistant's own reply). n is small (Wilson CI on 11/11 ≈ [74 %, 100 %]).
-Installed on the kiosk as the default provider at threshold 0.8; live scores
-and fires now log as `mic: wake-score` / `mic: wake-fired` in `voice-trace.log`.
+Installed on the kiosk as the default provider; live scores and fires log as
+`mic: wake-score` / `mic: wake-fired` in `voice-trace.log`.
+
+Live, it first scored 0.57–0.97 on real attempts — the browser's feature
+pipeline (`openWakeWord.ts`) did not match openWakeWord's reference (wrong input
+scale, duplicated mel frames). Fixed the same night (`cc4731c`); live wake
+acceptance became "radically" better. Running at threshold **0.5**, cooldown
+1000 ms (`backend/.env`). Next: re-tune the threshold from post-fix live scores
+(they should sit near the offline ~0.99), and gather far-field attempts.
 
 ## What's still needed (in priority order)
 

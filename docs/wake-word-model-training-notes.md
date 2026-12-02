@@ -187,6 +187,25 @@ webrtcvad-trims, serially) — not worth rewriting piper-sample-generator to pip
   detector state; watch the throttled `[wake] peak score …` console line while
   speaking to calibrate `MISSION_CONTROL_WAKE_WORD_THRESHOLD` (default 0.5;
   `localStorage['wake.debug']='off'` silences the log).
-- Still unvalidated: the `OWW` feature-maths constants (mel lookback / windowing)
-  in `openWakeWord.ts`. If the phrase never scores near threshold, that's the
-  place to look first.
+- ~~Still unvalidated: the `OWW` feature-maths constants~~ **Validated and fixed
+  2026-12-01.** The browser fed the melspectrogram [-1, 1] samples (it expects
+  int16-range values) and recomputed mel over 320 ms every step, appending ~29
+  overlapping frames. A Python port of the browser code reproduced the live
+  scores (0.33–0.99 on clips the reference scores ~0.997); the corrected port
+  matches the reference to three decimals. Parity script:
+  `C:\Users\trrwi\tools\wake-training\parity.py`.
+
+## Retrain on the kiosk (2026-12-01)
+
+The 4090 box's workspace is gone; the model was retrained on the kiosk itself:
+WSL `Ubuntu-24.04`, `/root/wakeword` (venv, repos, ~18 GB of data), GTX 1070.
+Same pins as above. Driver scripts, config, the trained model and the eval live
+in `C:\Users\trrwi\tools\wake-training\` (`01-env.sh`, `02-data.sh`,
+`mission_control.yml`, `pipeline.sh`, `eval_real.py`, `results.txt`).
+
+- The 1070's 8 GB stalls Piper generation at `tts_batch_size: 50` (GPU at 100 %,
+  zero progress) — use 16.
+- 35k positives (n_samples does not move recall); feature extraction ran on CPU
+  (~50 min). Total ~3 h including the stall.
+- Result and real-clip scorecard: `docs/wake-word-provider-bakeoff.md` →
+  "Retrain on the kiosk".
