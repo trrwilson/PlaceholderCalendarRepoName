@@ -181,7 +181,7 @@ export class AzureKeywordDetector implements WakeDetector {
   private onAudio(frame: Float32Array, sampleRate: number): void {
     if (!this.running) return
     const down = downsampleTo16k(frame, sampleRate)
-    this.preroll.write(down)
+    this.preroll.write(frame, sampleRate)
     if (this.suspended) return
     this.send({ type: 'audio', pcm: floatToPcm16Base64(down) })
   }

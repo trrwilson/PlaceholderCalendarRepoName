@@ -169,3 +169,9 @@ def test_system_instruction_guards_timers_against_invented_durations() -> None:
     assert "never pick one yourself" in text
     assert "call cancel_timer, even if the words after it are unclear" in text
     assert "never replace a running timer" in text
+
+
+def test_system_instruction_names_the_four_and_a_half_case() -> None:
+    """gpt-realtime twice set 45 minutes for "four and a half minutes"."""
+    text = build_system_instruction(NOW, ["Travis"], None)
+    assert "'four and a half minutes' is duration_minutes 4.5, not 45" in text

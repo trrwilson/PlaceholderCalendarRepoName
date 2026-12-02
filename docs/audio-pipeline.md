@@ -54,6 +54,10 @@ XVF3800 USB array (or OS default)        <- chosen by useAudioInput (see below)
   -> fan-out to every MicSource listener, same buffer:
        |- OpenWakeWordDetector  downsample to 16 kHz -> mel -> embedding -> score
        |                         `- AudioRingBuffer (4 s pre-roll, 16 kHz)
+       |- AzureKeywordDetector  downsample to 16 kHz -> WS /api/voice/wake/azure
+       |                         `- WakePreroll (4 s of native-rate batches; read
+       |                            back with MicCapture's own per-batch downsample,
+       |                            so pre-roll + live mic are one seamless stream)
        `- MicCapture            downsample to provider.inputSampleRate
                                  |- floatToPcm16Base64 -> provider.sendAudio()
                                  |                     -> voiceDebugRecorder
