@@ -369,6 +369,31 @@ Full evidence: `frontend/public/models/wake/azure-advanced/README.md`.
 > path. That is itself an argument for openWakeWord, the detector we can retrain
 > and improve without a vendor gate.
 
+## Retrain on the kiosk + real XVF3800 audio (2026-12-01)
+
+After the move to the XVF3800 the Azure basic `.table` missed clear, clean
+attempts (4 of 5 at 16:57, confirmed offline), and the new Speech Studio exports
+were worse (`advanced_default`, basic-format: 1/24 and 0/9 on real clips;
+`advanced_highca`, ORT-format: never fires). openWakeWord was retrained on the
+kiosk's own WSL (GTX 1070) with the September "variant b" recipe — layer 128,
+max negative weight 64, 35k synthetic positives — plus the confusables above as
+`custom_negative_phrases`. Scripts, config and the model live outside the repo in
+`C:\Users\trrwi\tools\wake-training\` (WSL workspace `/root/wakeword`).
+
+Synthetic holdout: accuracy 0.84, recall 0.69, 11.6 fp/h on the dense 11 h
+validation set. **Real-clip check** — 11 "Mission Control" attempts and 229
+non-wake bursts captured by the wake relay (`MISSION_CONTROL_WAKE_MISS_CAPTURE_*`):
+
+| threshold | openWakeWord recall | false accepts | Azure basic (live, same clips) |
+| --- | --- | --- | --- |
+| 0.5 | 11/11 | 2/229 | 7/11 |
+| 0.7 | 11/11 | 0/229 | |
+
+Every positive scored ≥ 0.99; the top negatives were 0.64 / 0.52 / 0.42 (the last
+the assistant's own reply). n is small (Wilson CI on 11/11 ≈ [74 %, 100 %]).
+Installed on the kiosk as the default provider at threshold 0.8; live scores
+and fires now log as `mic: wake-score` / `mic: wake-fired` in `voice-trace.log`.
+
 ## What's still needed (in priority order)
 
 1. **Run `gen_wake_corpus --engine azure-tts --profile coarse` with

@@ -11,6 +11,7 @@ import {
   VoiceUnavailableError,
   createVoiceProvider,
 } from './providers'
+import { postVoiceDiagnostic } from './diagnostics'
 import { isStopCommand } from './stopCommand'
 import { dispatchToolCall } from './tools'
 import type {
@@ -1094,13 +1095,8 @@ export function useVoiceSession({
   // which device and settings each page load actually bound, plus a per-minute
   // level summary. Best effort — a failed POST is dropped.
   useEffect(() => {
-    const url = `${apiBaseUrl.replace(/\/$/, '')}/api/voice/debug/mic`
     return micSource.onDiagnostic(({ event, details }) => {
-      void fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ event, details: { ...details, bargeIn: bargeInRef.current } }),
-      }).catch(() => {})
+      postVoiceDiagnostic(apiBaseUrl, event, { ...details, bargeIn: bargeInRef.current })
     })
   }, [apiBaseUrl])
 

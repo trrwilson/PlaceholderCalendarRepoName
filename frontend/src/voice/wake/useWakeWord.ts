@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { micSource } from '../audio'
+import { WakeScoreReporter, postVoiceDiagnostic } from '../diagnostics'
 import {
   createWakeDetector,
   WakeUnavailableError,
@@ -196,17 +197,25 @@ export function useWakeWord({ apiBaseUrl, voiceBusy, onWake }: Options) {
         micSource,
       )
       detectorRef.current = detector
+      // Live scores to the backend voice trace: each second's peak at >= 0.3,
+      // and every fire. The Azure detector only ever reports 1.0 on a fire.
+      const scores = new WakeScoreReporter((peak) =>
+        postVoiceDiagnostic(apiBaseUrl, 'wake-score', { provider, peak: Math.round(peak * 1000) / 1000, threshold }),
+      )
       detector
         .start({
           onWake: (event) => {
             if (disposed) return
+            postVoiceDiagnostic(apiBaseUrl, 'wake-fired', { provider, score: Math.round(event.score * 1000) / 1000, threshold })
             pendingWakeAtRef.current = event.at
             setLastScore(event.score)
             setLastDetectionAt(Date.now())
             onWakeRef.current(event)
           },
           onScore: (score) => {
-            if (!disposed) setLastScore(score)
+            if (disposed) return
+            setLastScore(score)
+            scores.score(score)
           },
           // A detector that started fine can still fail later (the socket
           // went stale, the backend restarted) — retry rather than sitting

@@ -560,9 +560,10 @@ def voice_debug_capture(request: Request, body: VoiceDebugCapture) -> VoiceDebug
 
 @router.post("/voice/debug/mic", status_code=204)
 def voice_debug_mic(request: Request, body: VoiceMicDiagnostic) -> None:
-    """Write one kiosk microphone-stream event (device, echo cancellation, rate…)
-    to the voice trace. Diagnostics only — no household state — so, like the
-    debug capture above, LAN-gated but not privacy-locked."""
+    """Write one kiosk voice diagnostic — a microphone-stream event (device, echo
+    cancellation, rate…) or an openWakeWord score / fire — to the voice trace.
+    Diagnostics only — no household state — so, like the debug capture above,
+    LAN-gated but not privacy-locked."""
     from app.voice.trace import note
 
     _require_local(request)
