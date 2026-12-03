@@ -52,6 +52,8 @@ interface CaptureMeta {
   outcome: 'ok' | 'failed' | 'abandoned' | 'stopped' | 'interrupted' | 'pending'
   failureKind?: string
   transcript?: { user: string; assistant: string }
+  /** Tool calls the model made this turn, with what they returned. */
+  toolCalls?: { name: string; args: Record<string, unknown>; result: Record<string, unknown> }[]
 }
 
 interface Capture extends CaptureMeta {
@@ -146,6 +148,11 @@ export class VoiceDebugRecorder {
     if (this.current) Object.assign(this.current, patch)
   }
 
+  /** Record a dispatched tool call so the persisted capture shows the real arguments. */
+  noteToolCall(call: NonNullable<CaptureMeta['toolCalls']>[number]): void {
+    if (this.current) (this.current.toolCalls ??= []).push(call)
+  }
+
   /** One PCM16 chunk that was handed to the provider. `kind` distinguishes the wake pre-roll. */
   appendChunk(base64: string, kind: 'preroll' | 'mic' = 'mic'): void {
     const capture = this.current
@@ -201,6 +208,7 @@ export class VoiceDebugRecorder {
       outcome: capture.outcome,
       failure_kind: capture.failureKind ?? null,
       transcript: capture.transcript ?? null,
+      tool_calls: capture.toolCalls ?? null,
     })
     void fetch(capture.uploadUrl, {
       method: 'POST',

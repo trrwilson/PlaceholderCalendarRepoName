@@ -1,6 +1,6 @@
 from datetime import date, datetime, timedelta
 from enum import StrEnum
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -966,6 +966,8 @@ class VoiceDebugCapture(BaseModel):
     outcome: str | None = None
     failure_kind: str | None = None
     transcript: dict[str, str] | None = None
+    # Tool calls the model made this turn: ``{name, args, result}`` each.
+    tool_calls: list[dict[str, Any]] | None = None
 
 
 class VoiceMicDiagnostic(BaseModel):

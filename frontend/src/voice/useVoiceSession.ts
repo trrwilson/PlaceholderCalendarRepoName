@@ -598,9 +598,11 @@ export function useVoiceSession({
             actions: actionsRef.current,
             apiBaseUrl,
             privacyLocked: privacyLockedRef.current,
+            userTranscript: finalUserRef.current || undefined,
           })
             .then((result) => {
               armWatchdog()
+              voiceDebugRecorder.noteToolCall({ name: event.name, args: event.args, result })
               // The provider formats this for its own wire contract (`{ output }`
               // for Gemini, a JSON string for the Azure relay).
               sessionRef.current?.respondTool(event.id, event.name, result)

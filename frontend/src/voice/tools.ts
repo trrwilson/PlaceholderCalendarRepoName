@@ -1,6 +1,7 @@
 // Dispatches a Gemini tool call to the dashboard (UI tools) or the calendar API
 // (read-only data tools). Mirrors backend/app/voice/tools.py — keep names in sync.
 
+import { spokenDurationSeconds } from './spokenDuration'
 import type { DashboardActions, ViewMode } from './types'
 
 export interface ToolContext {
@@ -10,6 +11,9 @@ export interface ToolContext {
    *  keypad. The assistant session itself stays up (see docs/privacy-mode-plan.md,
    *  resolution 5). */
   privacyLocked?: boolean
+  /** The turn's settled user transcript, when one has arrived — `start_timer`
+   *  cross-checks a spoken duration against it (see spokenDuration.ts). */
+  userTranscript?: string
 }
 
 type ApiEvent = {
@@ -215,6 +219,22 @@ export async function dispatchToolCall(
       if (seconds == null || !Number.isFinite(seconds)) {
         return { ok: false, error: 'need a duration or a target time' }
       }
+      // A duration (not a clock time) the transcript reads differently: trust
+      // the words. The model has misheard the number where the transcript
+      // had it right ("three minutes" set as 3.5).
+      let correctedFrom: number | null = null
+      if (!target && ctx.userTranscript) {
+        const heard = spokenDurationSeconds(ctx.userTranscript)
+        if (heard != null && heard > 0 && heard !== seconds) {
+          console.info('[voice] start_timer duration corrected from transcript', {
+            model_seconds: seconds,
+            heard_seconds: heard,
+            transcript: ctx.userTranscript,
+          })
+          correctedFrom = seconds
+          seconds = heard
+        }
+      }
       if (seconds <= 0) return { ok: false, error: 'that time is already past' }
       if (seconds > TIMER_MAX_SECONDS) return { ok: false, error: 'Timers can be at most six hours.' }
       const label =
@@ -233,6 +253,12 @@ export async function dispatchToolCall(
       return {
         ok: true,
         fires_at: result.timer.fires_at,
+        duration_seconds: seconds,
+        ...(correctedFrom != null
+          ? {
+              note: `Set from the person's own words (${seconds} s), not the ${correctedFrom} s in the call — confirm the duration as set.`,
+            }
+          : {}),
         label: result.timer.label ?? undefined,
         replaced_label: result.replaced
           ? (result.replaced.label ?? 'your previous timer')

@@ -123,6 +123,39 @@ describe('voice tool dispatch', () => {
     expect(result).toMatchObject({ ok: true, label: 'pasta' })
   })
 
+  it('trusts the transcript over a misheard start_timer duration', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ timer: { id: 't', label: null, fires_at: 'x', state: 'running' }, replaced: null }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const result = await dispatchToolCall(
+      'start_timer',
+      { duration_minutes: 3.5 },
+      { ...context(), userTranscript: 'Mission Control, set a timer for three minutes.' },
+    )
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ duration_seconds: 180, label: null })
+    expect(result).toMatchObject({ ok: true, duration_seconds: 180 })
+    expect(result.note).toBeTruthy()
+  })
+
+  it('leaves an agreeing start_timer duration alone', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ timer: { id: 't', label: null, fires_at: 'x', state: 'running' }, replaced: null }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const result = await dispatchToolCall(
+      'start_timer',
+      { duration_minutes: 2.5 },
+      { ...context(), userTranscript: 'set a timer for two and a half minutes' },
+    )
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ duration_seconds: 150, label: null })
+    expect(result.note).toBeUndefined()
+  })
+
   it('resolves an absolute target time to a duration for start_timer', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date(2026, 8, 11, 14, 0, 0))
