@@ -56,12 +56,15 @@ def record_candidate(
     settings: Settings, candidate: WakeCandidate, *, privacy_locked: bool = False
 ) -> Path | None:
     """Trace one candidate and, while the capture window is open, save its audio
-    (with a JSON sidecar of the XVF3800 telemetry, when that is polling)."""
-    telemetry = None
+    (with a JSON sidecar of the XVF3800 telemetry, when that is polling: the
+    summary plus the raw per-poll series, timed relative to the candidate)."""
+    telemetry, series = None, None
     if settings.wake_xvf_telemetry:
-        from app.voice.xvf_telemetry import candidate_telemetry
+        from app.voice.xvf_telemetry import candidate_window
 
-        telemetry = candidate_telemetry(_CLIP_SECONDS)
+        window = candidate_window(_CLIP_SECONDS)
+        if window:
+            telemetry, series = window
     xvf = f" xvf={json.dumps(telemetry, separators=(',', ':'))}" if telemetry else ""
     note(
         f"wake: candidate provider={candidate.provider} peak={candidate.peak:.3f} "
@@ -85,7 +88,9 @@ def record_candidate(
             settings.wake_candidate_capture_keep,
         )
         if telemetry:
-            path.with_suffix(".json").write_text(json.dumps({"xvf": telemetry}, indent=1))
+            path.with_suffix(".json").write_text(
+                json.dumps({"xvf": telemetry, "samples": series}, indent=1)
+            )
         return path
     except OSError as exc:
         note(f"wake: candidate capture failed: {exc}")

@@ -2,6 +2,7 @@
 (``app/voice/wake_candidates.py``, ``POST /api/voice/wake/candidate``)."""
 
 import base64
+import json
 from datetime import datetime
 
 import pytest
@@ -106,11 +107,15 @@ def test_candidate_carries_xvf_telemetry(
     monkeypatch.setenv("MISSION_CONTROL_WAKE_XVF_TELEMETRY", "true")
     monkeypatch.setenv("MISSION_CONTROL_WAKE_CANDIDATE_CAPTURE_UNTIL", "2999-01-01T00:00")
     monkeypatch.setenv("MISSION_CONTROL_WAKE_CANDIDATE_CAPTURE_DIR", str(tmp_path))
-    monkeypatch.setattr(xvf, "candidate_telemetry", lambda _s: {"n": 3, "speaker_doa_deg": 108})
+    series = [{"t_ms": -100, "speech": True}]
+    monkeypatch.setattr(
+        xvf, "candidate_window", lambda _s: ({"n": 3, "speaker_doa_deg": 108}, series)
+    )
 
     response = TestClient(app).post("/api/voice/wake/candidate", json=_body())
 
     assert response.status_code == 204
     assert lines[-1].endswith('xvf={"n":3,"speaker_doa_deg":108}')
     (sidecar,) = tmp_path.glob("*.json")
-    assert '"speaker_doa_deg": 108' in sidecar.read_text()
+    saved = json.loads(sidecar.read_text())
+    assert saved == {"xvf": {"n": 3, "speaker_doa_deg": 108}, "samples": series}

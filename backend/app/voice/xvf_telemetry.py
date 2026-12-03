@@ -142,7 +142,70 @@ def summarize(samples: list[Sample]) -> dict[str, Any]:
         out["fixed_beam_dominance"] = round(
             max(sum(a for a, _ in fixed), sum(b for _, b in fixed)) / total, 2
         )
+    out |= _beam_detail(samples)
     return out
+
+
+def _beam_detail(samples: list[Sample]) -> dict[str, Any]:
+    """Per-beam behaviour. The focused beams (1, 2) update slowly; the free-running
+    beam is deliberately twitchy (it hunts for a new talker and catches noise);
+    the auto-select beam — the one the kiosk listens on — switches between them,
+    sometimes rapidly (XMOS XVF3800 user guide, "Using azimuth data")."""
+    out: dict[str, Any] = {}
+    for key, idx in (("focused1", 0), ("focused2", 1), ("free_beam", 2)):
+        stats = _circular([s.azimuths[idx] for s in samples])
+        if stats:
+            out[f"{key}_deg"] = round(stats[0])
+            out[f"{key}_spread_deg"] = round(stats[1], 1)
+    # Which focused beam holds more speech energy, over samples where either has any.
+    voiced = [s for s in samples if s.energies[0] + s.energies[1] > 0]
+    if voiced:
+        out["focused1_active_frac"] = round(
+            sum(s.energies[0] >= s.energies[1] for s in voiced) / len(voiced), 2
+        )
+    # Auto-select beam: how often it jumps (> 20° between polls) and how much of
+    # the clip it spent following the free-running beam rather than a focused one.
+    auto = [s.azimuths[3] for s in samples]
+    out["auto_hops"] = sum(_angle_gap(x, y) > 20 for x, y in zip(auto, auto[1:], strict=False))
+    out["auto_on_free_frac"] = round(
+        sum(
+            _angle_gap(s.azimuths[3], s.azimuths[2]) < 2
+            and min(
+                _angle_gap(s.azimuths[3], s.azimuths[0]), _angle_gap(s.azimuths[3], s.azimuths[1])
+            )
+            >= 2
+            for s in samples
+        )
+        / len(samples),
+        2,
+    )
+    return out
+
+
+def _angle_gap(a: float, b: float) -> float:
+    """Smallest angle between two radian azimuths, in degrees."""
+    d = math.degrees(abs(a - b)) % 360
+    return min(d, 360 - d)
+
+
+def sample_series(samples: list[Sample], end: float) -> list[dict[str, Any]]:
+    """The raw per-poll readings, timed in ms relative to ``end`` (the candidate's
+    arrival), for clip-level checks against the audio (alignment, beam hops)."""
+
+    def deg(rad: float) -> float | None:
+        return None if math.isnan(rad) else round(math.degrees(rad) % 360, 1)
+
+    return [
+        {
+            "t_ms": round((s.at - end) * 1000),
+            "speech": s.speech,
+            "speaker_deg": deg(s.speaker_doa),
+            "beam_deg": [deg(a) for a in s.azimuths],
+            "beam_energy": [round(e) for e in s.energies],
+            "agc": round(s.agc_gain, 2),
+        }
+        for s in samples
+    ]
 
 
 class XvfTelemetry:
@@ -207,9 +270,18 @@ def stop_xvf_telemetry() -> None:
         _telemetry.stop()
 
 
-def candidate_telemetry(clip_seconds: float) -> dict[str, Any] | None:
-    """Summary over the clip that just closed, or ``None`` when not polling."""
+def candidate_window(clip_seconds: float) -> tuple[dict[str, Any], list[dict[str, Any]]] | None:
+    """Summary and raw per-poll series over the clip that just closed, or ``None``
+    when not polling."""
     if _telemetry is None:
         return None
+    end = time.monotonic()
     # The candidate POST arrives just after its clip ends; pad for that latency.
-    return summarize(_telemetry.window(clip_seconds + 0.2))
+    samples = _telemetry.window(clip_seconds + 0.2, end)
+    return summarize(samples), sample_series(samples, end)
+
+
+def candidate_telemetry(clip_seconds: float) -> dict[str, Any] | None:
+    """Summary over the clip that just closed, or ``None`` when not polling."""
+    window = candidate_window(clip_seconds)
+    return window[0] if window else None

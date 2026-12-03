@@ -92,3 +92,40 @@ def test_poller_fails_open_and_notes_once(monkeypatch: pytest.MonkeyPatch):
         assert poller.window(10.0) == []
     finally:
         poller.stop()
+
+
+def test_beam_detail_tracks_focused_beams_and_auto_select_hops():
+    def beams(at, f1, f2, free, auto, e1, e2):
+        r = [math.radians(d) for d in (f1, f2, free, auto)]
+        return Sample(
+            at=at,
+            azimuths=tuple(r),
+            energies=(e1, e2, 0.0, max(e1, e2)),
+            speaker_doa=r[0],
+            speech=True,
+            agc_gain=20.0,
+            aec_converged=False,
+        )
+
+    # Focused beams steady at 108 / 214; auto-select follows the free beam twice.
+    out = summarize(
+        [
+            beams(0.0, 108, 214, 60, 108, 3.0, 0.0),
+            beams(0.1, 108, 214, 75, 75, 3.0, 0.0),
+            beams(0.2, 108, 214, 90, 108, 0.0, 1.0),
+            beams(0.3, 108, 214, 90, 90, 0.0, 0.0),
+        ]
+    )
+    assert (out["focused1_deg"], out["focused2_deg"]) == (108, 214)
+    assert out["focused1_spread_deg"] == 0.0
+    assert out["focused1_active_frac"] == 0.67
+    assert out["auto_hops"] == 2  # 108->75->108; 108->90 is under 20 degrees
+    assert out["auto_on_free_frac"] == 0.5
+
+
+def test_sample_series_is_timed_relative_to_the_candidate():
+    (row,) = xvf_telemetry.sample_series([_sample(9.75, 90, speech=False)], end=10.0)
+    assert row["t_ms"] == -250
+    assert row["speaker_deg"] is None
+    assert row["beam_deg"][0] == 90.0
+    assert row["speech"] is False

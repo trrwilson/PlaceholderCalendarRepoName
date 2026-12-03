@@ -76,7 +76,13 @@ the last stage accepts.
    appends a per-clip summary (`xvf={...}`: speaker DoA + spread, auto-beam DoA +
    spread, speech-flag fraction, per-beam speech energy and fixed-beam dominance,
    AGC gain, AEC convergence) to each candidate line, plus a JSON sidecar beside any
-   captured clip (`app/voice/xvf_telemetry.py`). Log only — to judge whether direction
+   captured clip (`app/voice/xvf_telemetry.py`). Per-beam detail was added the same
+   evening: each focused beam's direction, spread and share of speech energy,
+   the free-running beam's spread, `auto_hops` (jumps over 20° between polls in the
+   auto-select beam — the one the kiosk listens on), and `auto_on_free_frac` (time
+   it spent following the twitchy free-running beam). The sidecar also carries the
+   raw per-poll `samples`, timed in ms before the candidate, for checking alignment
+   against the clip's audio. Log only — to judge whether direction
    adds anything to the score before it is a feature of 2a / an aggregate threshold.
 2. **Label + train 2a.** Semi-automatic labels with local Whisper (as in
    `tools\wake-training\real_labels.csv`), hand-check the borderline ones; train the
