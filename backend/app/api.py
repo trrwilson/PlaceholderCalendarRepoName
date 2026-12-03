@@ -77,6 +77,8 @@ from app.models import (
     WakeCandidate,
     WakeConfigUpdate,
     WakeProviderInfo,
+    WakeVerdict,
+    WakeVerdictRequest,
     WakeWordConfig,
 )
 from app.notes import NoteError, get_note_store
@@ -583,6 +585,19 @@ def voice_wake_candidate(request: Request, body: WakeCandidate) -> None:
 
     _require_local(request)
     record_candidate(get_settings(), body, privacy_locked=get_privacy_store().locked)
+
+
+@router.post("/voice/wake/verdict", response_model=WakeVerdict)
+def voice_wake_verdict(request: Request, body: WakeVerdictRequest) -> WakeVerdict:
+    """Accept / hold / reject one wake fire before it opens a turn
+    (``app/voice/wake_gate.py``). Read-only — LAN-gated, not privacy-locked."""
+    from app.voice.wake_gate import wake_verdict
+
+    _require_local(request)
+    decision, reasons = wake_verdict(
+        get_settings(), provider=body.provider, score=body.score, kiosk_speaking=body.kiosk_speaking
+    )
+    return WakeVerdict(decision=decision, reasons=reasons)
 
 
 # -- local / hybrid voice pipeline (experimental) ---------------------------

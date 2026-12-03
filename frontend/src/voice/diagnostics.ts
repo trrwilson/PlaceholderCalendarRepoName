@@ -29,6 +29,33 @@ export function postWakeCandidate(
   }).catch(() => {})
 }
 
+export type WakeVerdict = 'accept' | 'hold' | 'reject'
+
+/** Ask the backend's interim wake gate whether a fire may open a turn
+ *  (`POST /api/voice/wake/verdict`, `backend/app/voice/wake_gate.py`). Fails open
+ *  to `accept` on any error or after `timeoutMs`, so a missing backend never
+ *  deafens the kiosk. */
+export async function requestWakeVerdict(
+  apiBaseUrl: string,
+  fire: { provider: string; score: number; kiosk_speaking: boolean },
+  timeoutMs = 400,
+): Promise<WakeVerdict> {
+  const url = `${apiBaseUrl.replace(/\/$/, '')}/api/voice/wake/verdict`
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(fire),
+      signal: AbortSignal.timeout(timeoutMs),
+    })
+    if (!response.ok) return 'accept'
+    const body = (await response.json()) as { decision?: unknown }
+    return body.decision === 'hold' || body.decision === 'reject' ? body.decision : 'accept'
+  } catch {
+    return 'accept'
+  }
+}
+
 /** Aggregates a detector's per-frame scores into one report per second, sent
  *  only when the second's peak reaches `floor` — near-misses and hits, not the
  *  idle room. */

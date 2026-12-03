@@ -442,6 +442,63 @@ describe('wake-word / voice state machine', () => {
     expect(result.current.error).toBeNull()
   })
 
+  describe('interim wake gate verdict', () => {
+    function stubVerdict(decision: 'accept' | 'hold' | 'reject') {
+      const verdict = vi.fn(async () => ({ ok: true, json: async () => ({ decision, reasons: [] }) }))
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (url: string) =>
+          url.endsWith('/api/voice/wake/verdict') ? verdict() : { ok: true, json: async () => WAKE_CONFIG },
+        ) as unknown as typeof fetch,
+      )
+      return verdict
+    }
+
+    async function heldReplyWith(decision: 'hold' | 'accept', transcript: string) {
+      stubVerdict(decision)
+      const { result } = await renderArmed()
+      await act(async () => {
+        h.fireWake()
+      })
+      await waitFor(() => expect(result.current.status).toBe('listening'))
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 300))
+        for (let i = 0; i < 6; i += 1) h.level(0.09)
+      })
+      act(() => result.current.stopTurn())
+      act(() => h.emit({ type: 'audio', data: 'aGk=' }))
+      act(() => h.emit({ type: 'user-transcript', text: transcript, final: true }))
+      return result
+    }
+
+    it('a rejected fire never opens a turn', async () => {
+      const verdict = stubVerdict('reject')
+      const { result } = await renderArmed()
+      await act(async () => {
+        h.fireWake()
+      })
+      await waitFor(() => expect(verdict).toHaveBeenCalled())
+      expect(result.current.status).toBe('armed')
+      expect(h.session.close).not.toHaveBeenCalled()
+    })
+
+    it('a held turn drops a transcript with no "…control" lead (audiobook leak)', async () => {
+      const result = await heldReplyWith('hold', 'Dark Side.')
+      await waitFor(() => expect(result.current.status).toBe('armed'))
+      expect(result.current.error).toBeNull()
+    })
+
+    it('a held turn releases its reply when the transcript opens with "…control"', async () => {
+      const result = await heldReplyWith('hold', "condition control, what's on today?")
+      await waitFor(() => expect(result.current.status).toBe('speaking'))
+    })
+
+    it('an accepted turn needs no keyword', async () => {
+      const result = await heldReplyWith('accept', 'This is from the room behind.')
+      await waitFor(() => expect(result.current.status).toBe('speaking'))
+    })
+  })
+
   it('"stop the timer" is a real request, not a stop command', async () => {
     const { result } = await renderArmed()
     await act(async () => {

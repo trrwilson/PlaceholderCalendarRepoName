@@ -617,6 +617,18 @@ class Settings(BaseSettings):
     # JSON sidecar beside any captured clip), so direction can be evaluated as
     # a wake signal. Log only; needs ``pip install -e '.[xvf]'``; fails open.
     wake_xvf_telemetry: bool = False
+    # Interim wake gate (app/voice/wake_gate.py): each wake fire asks for an
+    # accept / hold / reject verdict from that telemetry before opening a turn.
+    # Accept needs AGC min <= agc_max and peak beam speech energy >= energy_min;
+    # otherwise hold (reply only if the transcript starts with "...control").
+    # Reject while the kiosk is speaking or from the speaker sector (degrees,
+    # clockwise arc). Needs wake_xvf_telemetry; fails open without it. Fitted to
+    # one afternoon of audiobook false wakes (2026-12-02) — retune from the logs.
+    wake_gate_enabled: bool = False
+    wake_gate_agc_max: float = 11.0
+    wake_gate_energy_min: float = 2_000_000.0
+    wake_gate_speaker_sector_start: float = 300.0
+    wake_gate_speaker_sector_end: float = 360.0
 
     # -- Voice assistant: Local / Hybrid pipeline (experimental) -----------
     # A fifth "provider" (`MISSION_CONTROL_VOICE_PROVIDER=local`) that runs

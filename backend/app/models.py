@@ -990,6 +990,23 @@ class WakeCandidate(BaseModel):
     pcm: str = Field(default="", max_length=220_000)
 
 
+class WakeVerdictRequest(BaseModel):
+    """A wake fire asking whether to open a turn (``POST /api/voice/wake/verdict``)."""
+
+    provider: str = Field(min_length=1, max_length=40)
+    score: float = Field(ge=0, le=1)
+    # The kiosk was playing its own reply when the detector fired.
+    kiosk_speaking: bool = False
+
+
+class WakeVerdict(BaseModel):
+    """``accept`` opens the turn; ``hold`` opens it but releases the reply only
+    if the transcript starts with "...control"; ``reject`` drops the fire."""
+
+    decision: Literal["accept", "hold", "reject"]
+    reasons: list[str]
+
+
 class VoiceDebugCaptureStored(BaseModel):
     """Where ``POST /api/voice/debug/capture`` wrote the WAV."""
 

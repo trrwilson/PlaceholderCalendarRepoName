@@ -40,7 +40,11 @@ in `docs/voice-support-plan.md`.
   answering silences the answer at once and starts a new turn, so "Mission Control,
   stop" stops it and "Mission Control, what about Thursday?" asks again. It also turns off the
   browser's echo cancelling (relying on the array instead), so turn it off if the
-  assistant's own voice starts setting it off.
+  assistant's own voice starts setting it off. **Currently inactive on the kiosk:**
+  the interim wake gate (`MISSION_CONTROL_WAKE_GATE_ENABLED`) ignores the wake
+  phrase while a reply plays, because the assistant's voice was waking it; tap Stop
+  instead. With the gate on, a wake whose room telemetry looks like background
+  speech is answered only if the request starts with "Mission Control".
 - **Wake sensitivity (openWakeWord):** Settings → Voice, under "Interrupt replies",
   a slider from 0.40 to 0.90 sets how sure the detector must be. Lower catches more
   from across the room but wakes on more background speech; the choice is kept on

@@ -11,7 +11,7 @@ import {
   VoiceUnavailableError,
   createVoiceProvider,
 } from './providers'
-import { postVoiceDiagnostic } from './diagnostics'
+import { postVoiceDiagnostic, requestWakeVerdict } from './diagnostics'
 import { isStopCommand } from './stopCommand'
 import { dispatchToolCall } from './tools'
 import type {
@@ -22,6 +22,7 @@ import type {
   VoiceTranscript,
 } from './types'
 import { readBargeInPref, writeBargeInPref } from './wake/bargeIn'
+import type { WakeEvent } from './wake/detector'
 import { useWakeWord } from './wake/useWakeWord'
 
 const MAX_CONSECUTIVE_FAILURES = 3
@@ -221,6 +222,17 @@ function withoutWakePhrase(text: string): string {
   return text.replace(WAKE_PHRASE_RE, '').trim()
 }
 
+/** A `hold` verdict from the interim wake gate releases the reply only if the
+ *  transcript opens with something like "…control" within its first few words —
+ *  the transcriber renders the keyword loosely ("condition control", "You should
+ *  control …"), while audiobook narration that slipped past the detector almost
+ *  never says it (docs/wake-word-cascade-plan.md → "Interim gate"). */
+const KEYWORD_LEAD_RE = /^\W*(?:[\w']+\W+){0,3}?[\w']*control/i
+
+export function hasKeywordLead(text: string): boolean {
+  return KEYWORD_LEAD_RE.test(text)
+}
+
 const FALLBACK_MESSAGE: Record<VoiceErrorKind, string> = {
   disabled: 'Voice support is turned off.',
   network: 'Could not reach the voice service.',
@@ -351,7 +363,7 @@ export function useVoiceSession({
     reportActivated: () => void
     endActivation: () => void
     sendControl: (cmd: string, fields?: Record<string, unknown>) => void
-    diagnostics: { invokeGateEnabled: boolean }
+    diagnostics: { invokeGateEnabled: boolean; provider: string }
   } | null>(null)
   const viaWakeRef = useRef(false)
   /** True once a gate control command has been sent this turn, so we always send the matching close. */
@@ -420,12 +432,15 @@ export function useVoiceSession({
   }, [clearContentTimeout])
 
   const holdReplyRef = useRef(false)
+  // The interim wake gate said `hold`: the command must also open with "…control".
+  const keywordRequiredRef = useRef(false)
   const heldEventsRef = useRef<VoiceEvent[]>([])
   const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const clearReplyHold = useCallback(() => {
     if (holdTimerRef.current) clearTimeout(holdTimerRef.current)
     holdTimerRef.current = null
     holdReplyRef.current = false
+    keywordRequiredRef.current = false
     heldEventsRef.current = []
   }, [])
 
@@ -732,6 +747,14 @@ export function useVoiceSession({
       }
       if (event.type === 'user-transcript' && event.final) {
         const command = withoutWakePhrase(event.text)
+        if (command && keywordRequiredRef.current && !hasKeywordLead(event.text)) {
+          // Held by the wake gate and no keyword in the transcript: almost
+          // certainly background speech the transcriber turned into a "command".
+          timelineRef.current?.mark('reply-dropped-no-keyword')
+          voiceDebugRecorder.note({ outcome: 'abandoned', transcript: { user: event.text, assistant: '' } })
+          finishTurn()
+          return
+        }
         if (command && !isStopCommand(command)) {
           // A real request: release, then replay what was held, in order.
           const held = heldEventsRef.current
@@ -960,7 +983,7 @@ export function useVoiceSession({
     [clearContentGate, endUserTurn],
   )
 
-  const startTurn = useCallback(async (opts?: { viaWake?: boolean }) => {
+  const startTurn = useCallback(async (opts?: { viaWake?: boolean; requireKeyword?: boolean }) => {
     const viaWake = opts?.viaWake === true
     if (suppressedRef.current) return
     viaWakeRef.current = viaWake
@@ -975,6 +998,7 @@ export function useVoiceSession({
     contentSpeechSeenRef.current = !viaWake
     // After `teardown()` (which clears any hold): a wake turn's reply waits for a command.
     holdReplyRef.current = viaWake
+    keywordRequiredRef.current = viaWake && opts?.requireKeyword === true
     wakeFloorRef.current = Infinity
     wakeContentRunRef.current = 0
     noiseFloorRef.current = Infinity
@@ -1128,23 +1152,50 @@ export function useVoiceSession({
   // connection. Guarded to `armed` so a stray detection during a turn (the
   // detector is suspended then anyway) or the assistant's own audio cannot open
   // a second session.
-  const handleWake = useCallback(() => {
-    // A failed turn's error card must not deafen the appliance until someone
-    // taps it: saying the wake phrase again dismisses it and starts a new turn.
-    if (statusRef.current === 'error') setError(null)
-    else if (statusRef.current === 'speaking' && bargeInRef.current) {
-      // Barge-in: silence and drop the reply in progress (teardown flushes the
-      // sink and closes its session), then open the new turn below.
-      timelineRef.current?.mark('barge-in')
-      voiceDebugRecorder.note({ outcome: 'interrupted' })
-      finishTurn()
-    } else if (statusRef.current !== 'armed') return
-    statusRef.current = 'connecting'
-    activationStyleRef.current = 'wake'
-    setActivationStyle('wake')
-    setStatus('connecting')
-    void startTurnRef.current({ viaWake: true })
-  }, [finishTurn])
+  const openWakeTurn = useCallback(
+    (requireKeyword: boolean) => {
+      // A failed turn's error card must not deafen the appliance until someone
+      // taps it: saying the wake phrase again dismisses it and starts a new turn.
+      if (statusRef.current === 'error') setError(null)
+      else if (statusRef.current === 'speaking' && bargeInRef.current) {
+        // Barge-in: silence and drop the reply in progress (teardown flushes the
+        // sink and closes its session), then open the new turn below.
+        timelineRef.current?.mark('barge-in')
+        voiceDebugRecorder.note({ outcome: 'interrupted' })
+        finishTurn()
+      } else if (statusRef.current !== 'armed') return
+      statusRef.current = 'connecting'
+      activationStyleRef.current = 'wake'
+      setActivationStyle('wake')
+      setStatus('connecting')
+      void startTurnRef.current({ viaWake: true, requireKeyword })
+    },
+    [finishTurn],
+  )
+
+  // Every fire first asks the backend's interim wake gate (a few ms on the
+  // kiosk; fails open to `accept`): `reject` drops it — including any fire while
+  // our own reply is playing, the self-trigger path — and `hold` opens the turn
+  // but releases its reply only on a "…control" transcript.
+  const verdictPendingRef = useRef(false)
+  const handleWake = useCallback(
+    (event?: WakeEvent) => {
+      const status = statusRef.current
+      const speaking = status === 'speaking' && bargeInRef.current
+      if (verdictPendingRef.current || !(status === 'armed' || status === 'error' || speaking)) return
+      verdictPendingRef.current = true
+      void requestWakeVerdict(apiBaseUrl, {
+        provider: wakeApiRef.current?.diagnostics.provider ?? 'unknown',
+        score: event?.score ?? 1,
+        kiosk_speaking: speaking,
+      }).then((verdict) => {
+        verdictPendingRef.current = false
+        if (verdict === 'reject') return
+        openWakeTurn(verdict === 'hold')
+      })
+    },
+    [apiBaseUrl, openWakeTurn],
+  )
 
   // Barge-in runs as if the array's hardware AEC were doing the work: Chrome's
   // own echo cancellation is switched off with it, because its double-talk

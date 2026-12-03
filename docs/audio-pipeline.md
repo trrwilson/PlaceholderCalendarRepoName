@@ -486,7 +486,15 @@ time a day or two out: until then each candidate's last ~2.5 s is saved to
 `backend/wake-captures/<stamp>-<peak×100>-fired|cand.wav`, newest 500 kept, never
 while privacy mode is on. It is room audio on disk: clear the setting and delete the
 folder after. (The Azure relay's burst capture this replaced is gone; its burst
-level lines remain.) A failed
+level lines remain.)
+
+With `MISSION_CONTROL_WAKE_GATE_ENABLED` (plus the XVF3800 telemetry), every fire
+first asks `POST /api/voice/wake/verdict` and logs `wake: verdict decision=…`: a
+`reject` never opens a turn, and a `hold` opens one whose reply needs a "…control"
+transcript. Any fire while the kiosk's own reply is playing is rejected, so with the
+gate on, **saying the wake phrase over a reply does not interrupt it** (tap still
+does) — the array's AEC never converges here, so the kiosk was waking itself. Details
+and the fitted thresholds: `docs/wake-word-cascade-plan.md` → "Interim gate". A failed
 turn does not keep wake deaf: the error card stays up, but the detector is live and
 the next wake phrase dismisses it and starts a turn.
 

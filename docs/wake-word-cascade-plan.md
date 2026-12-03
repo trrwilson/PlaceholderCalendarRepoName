@@ -89,6 +89,51 @@ the last stage accepts.
    tentative cue, stage-3 (extend the reply hold) commits. Update `docs/voice-commands.md`,
    `docs/audio-pipeline.md` and the bake-off doc.
 
+## Interim gate (2026-12-02, live)
+
+A stop-gap ahead of steps 2–5, after an audiobook in the next room caused ~6 false
+wakes an hour at threshold 0.65. Five of them reached a spoken reply (14:18, 15:22,
+16:46, 17:00, 17:37), one turned privacy mode on, and two set off a self-trigger
+chain (the kiosk's reply re-woke it).
+
+**What leaked and why.** The reply hold (stage 3, partial) dropped most false wakes,
+but the cloud transcriber kept handing it "commands" for narration ("Good job.",
+"Dark Side.", a Welsh "thanks for watching" hallucination). The model then acted on
+them. The XVF3800 never reports AEC convergence here, so the kiosk's own reply
+sounds like a loud, near talker from the speakers' side (319–342°).
+
+**What the telemetry showed** (88 candidates, 9 real attempts, 24 fired negatives;
+labels from transcripts + local Whisper):
+
+| Signal | Real | Fired audiobook | Use |
+|---|---|---|---|
+| Wake score | 0.83–1.00 | 0.65–0.97 | none: overlaps |
+| AGC gain, min over the clip | 4.1–9.2 | 12.1–32 | primary (thin gap — room loudness moves it) |
+| Peak beam speech energy | 2.5–13.1M | 0.1–4.8M | floor only |
+| Speaker direction | front / couch / left | 60–135°, 196° — *also in front* | speaker sector only; no "in front" boost |
+
+A direction reading of exactly ~108° with ~0 spread is the fixed beam's resting
+value, not a measurement — treat it as missing.
+
+**The gate** (`backend/app/voice/wake_gate.py`, `POST /api/voice/wake/verdict`,
+`MISSION_CONTROL_WAKE_GATE_*`; frontend `useVoiceSession.ts` `handleWake`):
+
+1. `reject` if the kiosk is speaking (the self-trigger path; this disables
+   wake-phrase barge-in while the gate is on), or the usable direction is in the
+   speaker sector (300–360°).
+2. `accept` if AGC min ≤ 11 **and** peak speech energy ≥ 2M.
+3. otherwise `hold`: the turn opens, and the reply is released only if the
+   transcript opens with "…control" within its first few words
+   (`hasKeywordLead`) — a rescue for a quiet or distant real speaker.
+
+On today's data it accepts all 9 real attempts and stops every leak and
+self-trigger. A real attempt the transcriber mangles ("Thank you for your time")
+passes only through `accept`. It fails open (`accept`) when off, without
+telemetry, or when the request fails or takes over 400 ms. Each decision is one
+`wake: verdict` trace line with its features. Candidate logging and capture are
+unchanged, so false rejects can be found in the same data. **Retune or retire it**
+once step 4's curves exist; it is fitted to one afternoon and one interfering source.
+
 ## Open questions
 
 - Tentative-cue design (frontend/AGENTS.md: event legibility, no chrome noise).
