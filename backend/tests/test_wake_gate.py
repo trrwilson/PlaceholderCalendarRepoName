@@ -69,8 +69,11 @@ def test_self_triggers_are_rejected_by_direction_alone(when, agc, energy, doa):
     assert reasons[0].startswith("speaker-sector")
 
 
-def test_rejected_while_the_kiosk_is_speaking():
-    assert decide(_on(), _xvf(4.0, 9e6), kiosk_speaking=True) == ("reject", ["kiosk-speaking"])
+def test_barge_in_is_judged_on_telemetry_not_rejected_outright():
+    # A real barge-in over a reply: near talker, outside the speaker sector.
+    assert decide(_on(), _xvf(4.0, 9e6, doa=124), kiosk_speaking=True)[0] == "accept"
+    # The kiosk's own voice from the speakers is still rejected by direction.
+    assert decide(_on(), _xvf(4.3, 14.6e6, doa=319), kiosk_speaking=True)[0] == "reject"
 
 
 def test_fails_open_without_telemetry_or_when_off():

@@ -118,9 +118,12 @@ value, not a measurement — treat it as missing.
 **The gate** (`backend/app/voice/wake_gate.py`, `POST /api/voice/wake/verdict`,
 `MISSION_CONTROL_WAKE_GATE_*`; frontend `useVoiceSession.ts` `handleWake`):
 
-1. `reject` if the kiosk is speaking (the self-trigger path; this disables
-   wake-phrase barge-in while the gate is on), or the usable direction is in the
-   speaker sector (300–360°).
+1. `reject` if the usable direction is in the speaker sector (300–360°) — the
+   self-trigger guard. A barge-in fire silences the reply *before* asking, so the
+   kiosk's own audio is limited to the pre-roll, and is then judged like any other
+   fire (`kiosk_speaking` is traced only). Whether direction alone is enough
+   against self-triggers is under live test; a blanket reject while speaking was
+   tried and reverted the same evening because barge-in matters more.
 2. `accept` if AGC min ≤ 11 **and** peak speech energy ≥ 2M.
 3. otherwise `hold`: the turn opens, and the reply is released only if the
    transcript opens with "…control" within its first few words

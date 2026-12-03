@@ -6,8 +6,10 @@ fires it asks ``POST /api/voice/wake/verdict`` before opening a turn; the
 answer comes from the XVF3800 telemetry already buffered for the clip
 (``app/voice/xvf_telemetry.py``):
 
-- ``reject`` — the kiosk is speaking (its own reply re-triggering it), or the
-  sound came from the kiosk speakers' direction.
+- ``reject`` — the sound came from the kiosk speakers' direction (its own
+  reply re-triggering it). A barge-in fire is judged the same way: the kiosk
+  silences its reply the moment the detector fires, before asking, so its own
+  audio is limited to the pre-roll (``kiosk_speaking`` is only traced).
 - ``accept`` — the array's AGC came down (a near, deliberate talker) and the
   beams heard enough speech energy.
 - ``hold`` — otherwise: the turn opens, but its reply is released only if the
@@ -56,8 +58,6 @@ def decide(
 ) -> tuple[Decision, list[str]]:
     if not settings.wake_gate_enabled:
         return "accept", ["gate-off"]
-    if kiosk_speaking:
-        return "reject", ["kiosk-speaking"]
     if not xvf or not xvf.get("n"):
         return "accept", ["no-telemetry"]
     doa = usable_direction(xvf)
@@ -78,7 +78,7 @@ def wake_verdict(
 ) -> tuple[Decision, list[str]]:
     """Decide on one wake fire and trace the decision with its features."""
     xvf = None
-    if settings.wake_gate_enabled and settings.wake_xvf_telemetry and not kiosk_speaking:
+    if settings.wake_gate_enabled and settings.wake_xvf_telemetry:
         from app.voice.xvf_telemetry import candidate_telemetry
 
         xvf = candidate_telemetry(_CLIP_SECONDS)

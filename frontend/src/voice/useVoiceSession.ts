@@ -1152,49 +1152,51 @@ export function useVoiceSession({
   // connection. Guarded to `armed` so a stray detection during a turn (the
   // detector is suspended then anyway) or the assistant's own audio cannot open
   // a second session.
-  const openWakeTurn = useCallback(
-    (requireKeyword: boolean) => {
-      // A failed turn's error card must not deafen the appliance until someone
-      // taps it: saying the wake phrase again dismisses it and starts a new turn.
-      if (statusRef.current === 'error') setError(null)
-      else if (statusRef.current === 'speaking' && bargeInRef.current) {
-        // Barge-in: silence and drop the reply in progress (teardown flushes the
-        // sink and closes its session), then open the new turn below.
-        timelineRef.current?.mark('barge-in')
-        voiceDebugRecorder.note({ outcome: 'interrupted' })
-        finishTurn()
-      } else if (statusRef.current !== 'armed') return
-      statusRef.current = 'connecting'
-      activationStyleRef.current = 'wake'
-      setActivationStyle('wake')
-      setStatus('connecting')
-      void startTurnRef.current({ viaWake: true, requireKeyword })
-    },
-    [finishTurn],
-  )
+  const openWakeTurn = useCallback((requireKeyword: boolean, afterBargeIn: boolean) => {
+    // A failed turn's error card must not deafen the appliance until someone
+    // taps it: saying the wake phrase again dismisses it and starts a new turn.
+    if (statusRef.current === 'error') setError(null)
+    else if (afterBargeIn) {
+      // The reply was already silenced; status may not have re-rendered to
+      // `armed` yet. Only a turn opened meanwhile (a tap) takes precedence.
+      if (statusRef.current === 'connecting' || statusRef.current === 'listening') return
+    } else if (statusRef.current !== 'armed') return
+    statusRef.current = 'connecting'
+    activationStyleRef.current = 'wake'
+    setActivationStyle('wake')
+    setStatus('connecting')
+    void startTurnRef.current({ viaWake: true, requireKeyword })
+  }, [])
 
-  // Every fire first asks the backend's interim wake gate (a few ms on the
-  // kiosk; fails open to `accept`): `reject` drops it — including any fire while
-  // our own reply is playing, the self-trigger path — and `hold` opens the turn
-  // but releases its reply only on a "…control" transcript.
+  // Every fire asks the backend's interim wake gate (a few ms on the kiosk;
+  // fails open to `accept`): `reject` drops it, and `hold` opens the turn but
+  // releases its reply only on a "…control" transcript. A barge-in silences the
+  // reply *first* — at once, whatever the gate then decides — so the kiosk's own
+  // audio can only bleed into the pre-roll.
   const verdictPendingRef = useRef(false)
   const handleWake = useCallback(
     (event?: WakeEvent) => {
       const status = statusRef.current
-      const speaking = status === 'speaking' && bargeInRef.current
-      if (verdictPendingRef.current || !(status === 'armed' || status === 'error' || speaking)) return
+      const bargingIn = status === 'speaking' && bargeInRef.current
+      if (verdictPendingRef.current || !(status === 'armed' || status === 'error' || bargingIn)) return
+      if (bargingIn) {
+        // Teardown flushes every scheduled audio source and closes the session.
+        timelineRef.current?.mark('barge-in')
+        voiceDebugRecorder.note({ outcome: 'interrupted' })
+        finishTurn()
+      }
       verdictPendingRef.current = true
       void requestWakeVerdict(apiBaseUrl, {
         provider: wakeApiRef.current?.diagnostics.provider ?? 'unknown',
         score: event?.score ?? 1,
-        kiosk_speaking: speaking,
+        kiosk_speaking: bargingIn,
       }).then((verdict) => {
         verdictPendingRef.current = false
         if (verdict === 'reject') return
-        openWakeTurn(verdict === 'hold')
+        openWakeTurn(verdict === 'hold', bargingIn)
       })
     },
-    [apiBaseUrl, openWakeTurn],
+    [apiBaseUrl, finishTurn, openWakeTurn],
   )
 
   // Barge-in runs as if the array's hardware AEC were doing the work: Chrome's

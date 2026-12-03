@@ -491,9 +491,10 @@ level lines remain.)
 With `MISSION_CONTROL_WAKE_GATE_ENABLED` (plus the XVF3800 telemetry), every fire
 first asks `POST /api/voice/wake/verdict` and logs `wake: verdict decision=…`: a
 `reject` never opens a turn, and a `hold` opens one whose reply needs a "…control"
-transcript. Any fire while the kiosk's own reply is playing is rejected, so with the
-gate on, **saying the wake phrase over a reply does not interrupt it** (tap still
-does) — the array's AEC never converges here, so the kiosk was waking itself. Details
+transcript. A barge-in fire (over a reply, with "Interrupt replies" on) **silences the
+reply immediately, before the verdict**, so the kiosk's own audio can reach only the
+pre-roll; the gate then judges it like any other fire. The array's AEC never converges
+here, so the kiosk can wake itself; the speaker-sector reject is the guard. Details
 and the fitted thresholds: `docs/wake-word-cascade-plan.md` → "Interim gate". A failed
 turn does not keep wake deaf: the error card stays up, but the detector is live and
 the next wake phrase dismisses it and starts a turn.

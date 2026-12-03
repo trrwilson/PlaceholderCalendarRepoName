@@ -381,6 +381,35 @@ describe('wake-word / voice state machine', () => {
     expect(h.setEchoCancellation).toHaveBeenLastCalledWith(false)
   })
 
+  it('barge-in silences the reply before the wake gate answers, even when it rejects', async () => {
+    let answer: (decision: string) => void = () => {}
+    const verdict = vi.fn(
+      () => new Promise((resolve) => (answer = (decision) => resolve({ ok: true, json: async () => ({ decision }) }))),
+    )
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        url.endsWith('/api/voice/wake/verdict') ? verdict() : { ok: true, json: async () => WAKE_CONFIG },
+      ) as unknown as typeof fetch,
+    )
+    const { result } = await renderArmed()
+    act(() => result.current.setBargeIn(true))
+    await act(async () => {
+      await result.current.startTurn()
+    })
+    act(() => result.current.stopTurn())
+    act(() => h.emit({ type: 'audio', data: 'aGk=' }))
+    await waitFor(() => expect(result.current.status).toBe('speaking'))
+
+    act(() => h.fireWake())
+    // Silenced synchronously on the fire — the verdict is still outstanding.
+    expect(h.session.close).toHaveBeenCalled()
+    expect(verdict).toHaveBeenCalledTimes(1)
+    await act(async () => answer('reject'))
+    await waitFor(() => expect(result.current.status).toBe('armed'))
+    expect(h.session.connect).toHaveBeenCalledTimes(1) // no new turn
+  })
+
   it('with barge-in off, the detector stays suspended while a reply plays', async () => {
     const { result } = await renderArmed()
     await act(async () => {
