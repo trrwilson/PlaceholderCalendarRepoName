@@ -592,6 +592,17 @@ class Settings(BaseSettings):
     # Headered WAV + sidecar pairs kept on disk; the oldest are pruned as new
     # ones arrive. 0 keeps everything.
     voice_debug_capture_keep: int = 10
+    # Prototype speaker identification (app/voice/speaker_id.py,
+    # docs/speaker-id-prototype.md): log-only guess of which enrolled person
+    # spoke each stored debug capture. Off by default; needs the optional
+    # onnxruntime, the per-install ECAPA model, and an enrolment profiles file.
+    speaker_id_enabled: bool = False
+    speaker_id_model_path: str = "models/speaker/ecapa_voxceleb.onnx"
+    speaker_id_profiles_path: str = "speaker-profiles.json"
+    speaker_id_min_score: float = 0.45
+    speaker_id_min_margin: float = 0.10
+    speaker_id_min_voiced_s: float = 1.0
+    speaker_id_min_rms: float = 0.015
     # The ``app.voice`` trace (token timings, relay events, wake-relay burst
     # levels) also goes to this rotating file, so it survives a restart and can
     # be read after the fact. Relative to the backend working directory; empty

@@ -40,6 +40,11 @@ dev = [
 # `WS /api/notes/dictate/azure`, app/notes_stt_azure.py). Left out of the core
 # deps so the default paths (`openwakeword`, `gemini`) never pull a native SDK —
 # `pip install -e '.[azure-wake]'` to enable either.
+# Prototype speaker identification (app/voice/speaker_id.py) — runs the
+# per-install ECAPA-TDNN ONNX model. Off by default (`speaker_id_enabled`).
+speaker-id = [
+  "onnxruntime>=1.18,<2.0",
+]
 azure-wake = [
   "azure-cognitiveservices-speech>=1.44,<2.0",
 ]

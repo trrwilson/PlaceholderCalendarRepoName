@@ -559,6 +559,10 @@ def voice_debug_capture(request: Request, body: VoiceDebugCapture) -> VoiceDebug
         path = store_capture(settings, body)
     except VoiceCaptureError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if settings.speaker_id_enabled:
+        from app.voice.speaker_id import annotate_capture
+
+        annotate_capture(settings, path)
     return VoiceDebugCaptureStored(path=str(path))
 
 

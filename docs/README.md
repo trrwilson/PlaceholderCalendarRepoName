@@ -37,6 +37,7 @@ you can triage without opening it.
 | [wake-word-plan.md](wake-word-plan.md) | The wake-word activation build. |
 | [wake-word-provider-bakeoff.md](wake-word-provider-bakeoff.md) | openWakeWord vs Azure `.table`, the (retired) Invoke gate, and the recall-eval harness. |
 | [wake-word-cascade-plan.md](wake-word-cascade-plan.md) | **Plan:** multi-stage wake detection (candidate → local verify → cloud verify) to cut false accepts. Start here for the next wake-word work. |
+| [speaker-id-prototype.md](speaker-id-prototype.md) | **Prototype:** log-only household speaker ID (Travis / Sarah / unknown) on voice turns — evaluation, enrolment, acceptance steps. |
 | [voice-activation-ux-mvp.md](voice-activation-ux-mvp.md) | Keyword-activation UX MVP: content gate for leading silence, cue suppression, silent empty dismissal. Scoped to Azure Custom Keyword (basic) + Azure Voice Live. |
 | [timer-plan.md](timer-plan.md) | The Timer tab build. |
 | [timer-implementation-notes.md](timer-implementation-notes.md) | Timer build notes captured for review. |
