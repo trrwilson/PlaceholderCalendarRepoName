@@ -76,6 +76,7 @@ from app.models import (
     VoiceTokenRequest,
     WakeCandidate,
     WakeConfigUpdate,
+    WakeLabelRequest,
     WakeProviderInfo,
     WakeVerdict,
     WakeVerdictRequest,
@@ -563,6 +564,10 @@ def voice_debug_capture(request: Request, body: VoiceDebugCapture) -> VoiceDebug
         from app.voice.speaker_id import annotate_capture
 
         annotate_capture(settings, path)
+    if not get_privacy_store().locked:
+        from app.voice.wake_labels import label_from_session
+
+        label_from_session(settings, body.model_dump(mode="json", exclude={"wav_base64"}))
     return VoiceDebugCaptureStored(path=str(path))
 
 
@@ -599,9 +604,26 @@ def voice_wake_verdict(request: Request, body: WakeVerdictRequest) -> WakeVerdic
 
     _require_local(request)
     decision, reasons = wake_verdict(
-        get_settings(), provider=body.provider, score=body.score, kiosk_speaking=body.kiosk_speaking
+        get_settings(),
+        provider=body.provider,
+        score=body.score,
+        kiosk_speaking=body.kiosk_speaking,
+        candidate_id=body.candidate_id,
     )
     return WakeVerdict(decision=decision, reasons=reasons)
+
+
+@router.post("/voice/wake/label", status_code=204)
+def voice_wake_label(request: Request, body: WakeLabelRequest) -> None:
+    """Mark a captured wake clip (``candidate_id``, else the most recent fired
+    one) with a human label — the kiosk sends ``false_wake`` when a wake turn is
+    stopped in its first seconds. Only edits an existing sidecar; a no-op when
+    nothing was captured (``app/voice/wake_labels.py``)."""
+    from app.voice.wake_labels import mark_human
+
+    _require_local(request)
+    _require_unlocked()
+    mark_human(get_settings(), body.label, body.candidate_id)
 
 
 # -- local / hybrid voice pipeline (experimental) ---------------------------

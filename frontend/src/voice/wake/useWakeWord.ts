@@ -238,6 +238,8 @@ export function useWakeWord({ apiBaseUrl, voiceBusy, onWake }: Options) {
           onCandidate: (candidate) => {
             if (disposed) return
             postWakeCandidate(apiBaseUrl, {
+              id: candidate.id,
+              scores: candidate.scores,
               provider,
               peak: Math.round(candidate.peak * 1000) / 1000,
               threshold,

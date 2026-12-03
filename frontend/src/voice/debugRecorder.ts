@@ -52,6 +52,12 @@ interface CaptureMeta {
   outcome: 'ok' | 'failed' | 'abandoned' | 'stopped' | 'interrupted' | 'pending'
   failureKind?: string
   transcript?: { user: string; assistant: string }
+  /** The wake candidate that opened this turn (joins it to its wake clip). */
+  wakeCandidateId?: string
+  /** A turn stopped early: by "never mind" (`voice`) or a Stop tap on an empty
+   *  wake turn (`tap`), and seconds after the reply's first audio (null: before it). */
+  stopKind?: 'voice' | 'tap'
+  stopAfterReplyS?: number | null
   /** Tool calls the model made this turn, with what they returned. */
   toolCalls?: { name: string; args: Record<string, unknown>; result: Record<string, unknown> }[]
 }
@@ -61,6 +67,8 @@ interface Capture extends CaptureMeta {
   chunks: Int16Array[]
   /** Where to POST the finished WAV, if disk persistence is wanted this turn. */
   uploadUrl: string | null
+  /** `performance.now()` of the reply's first audio. */
+  replyStartedAt?: number
 }
 
 function envInt(key: string, fallback: number): number {
@@ -120,7 +128,12 @@ export class VoiceDebugRecorder {
    * `apiBaseUrl` (when given) is where the finished WAV is POSTed for on-disk
    * persistence — `POST /api/voice/debug/capture`.
    */
-  beginTurn(meta: { sampleRate: number; viaWake: boolean; apiBaseUrl?: string | null }): void {
+  beginTurn(meta: {
+    sampleRate: number
+    viaWake: boolean
+    apiBaseUrl?: string | null
+    wakeCandidateId?: string
+  }): void {
     this.capacity = envInt('voice.debug.count', DEFAULT_CAPACITY)
     if (this.current) this.endTurn()
     if (!captureEnabled()) {
@@ -134,6 +147,7 @@ export class VoiceDebugRecorder {
       model: null,
       sampleRate: meta.sampleRate,
       viaWake: meta.viaWake,
+      wakeCandidateId: meta.wakeCandidateId,
       prerollChunks: 0,
       micChunks: 0,
       seconds: 0,
@@ -146,6 +160,20 @@ export class VoiceDebugRecorder {
   /** Attach provider/model (known once the grant is in) or the final transcript/outcome. */
   note(patch: Partial<Pick<CaptureMeta, 'provider' | 'model' | 'outcome' | 'failureKind' | 'transcript'>>): void {
     if (this.current) Object.assign(this.current, patch)
+  }
+
+  /** The reply's first audio arrived (later calls are ignored). */
+  markReplyStart(now: number = performance.now()): void {
+    if (this.current && this.current.replyStartedAt === undefined) this.current.replyStartedAt = now
+  }
+
+  /** The turn was stopped early; times the stop against the reply's start. */
+  noteStop(kind: 'voice' | 'tap', now: number = performance.now()): void {
+    const capture = this.current
+    if (!capture) return
+    capture.stopKind = kind
+    capture.stopAfterReplyS =
+      capture.replyStartedAt === undefined ? null : Math.round((now - capture.replyStartedAt) / 100) / 10
   }
 
   /** Record a dispatched tool call so the persisted capture shows the real arguments. */
@@ -209,6 +237,9 @@ export class VoiceDebugRecorder {
       failure_kind: capture.failureKind ?? null,
       transcript: capture.transcript ?? null,
       tool_calls: capture.toolCalls ?? null,
+      wake_candidate_id: capture.wakeCandidateId ?? null,
+      stop_kind: capture.stopKind ?? null,
+      stop_after_reply_s: capture.stopAfterReplyS ?? null,
     })
     void fetch(capture.uploadUrl, {
       method: 'POST',
@@ -233,6 +264,7 @@ export class VoiceDebugRecorder {
     const meta: Record<string, unknown> = { ...capture }
     delete meta.chunks
     delete meta.uploadUrl
+    delete meta.replyStartedAt
     return meta as unknown as CaptureMeta
   }
 

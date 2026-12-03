@@ -151,6 +151,29 @@ describe('VoiceDebugRecorder', () => {
     }
   })
 
+  it('sends the wake candidate id and an early stop timed against the reply', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, status: 200 }) as Response)
+    vi.stubGlobal('fetch', fetchMock as unknown as typeof fetch)
+    try {
+      recorder.beginTurn({ sampleRate: 16_000, viaWake: true, apiBaseUrl: 'http://k', wakeCandidateId: 'abc123' })
+      recorder.appendChunk(pcmChunk(1_600), 'preroll')
+      recorder.markReplyStart(1_000)
+      recorder.markReplyStart(1_500) // only the first audio counts
+      recorder.noteStop('voice', 2_240)
+      recorder.endTurn()
+      await Promise.resolve()
+      const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+      expect(JSON.parse(String(init.body))).toMatchObject({
+        wake_candidate_id: 'abc123',
+        stop_kind: 'voice',
+        stop_after_reply_s: 1.2,
+      })
+      expect(recorder.list()[0]).not.toHaveProperty('replyStartedAt')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('does not POST when no apiBaseUrl is configured', async () => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)

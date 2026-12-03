@@ -23,7 +23,7 @@ const h = vi.hoisted(() => {
     disposed: false,
     running: false,
     startBehavior: (() => Promise.resolve()) as () => Promise<void>,
-    onWake: (() => {}) as (event: { score: number; at: number }) => void,
+    onWake: (() => {}) as (event: { score: number; at: number; candidateId?: string }) => void,
     retained: [] as string[],
     endActivationCalls: 0,
     controls: [] as string[],
@@ -433,6 +433,36 @@ describe('wake-word / voice state machine', () => {
     await waitFor(() => expect(result.current.status).toBe('armed'))
     expect(h.session.close).toHaveBeenCalled()
     expect(result.current.error).toBeNull()
+  })
+
+  it('carries the wake candidate id to the verdict, the debug capture and an early "never mind"', async () => {
+    const posts: { url: string; body: Record<string, unknown> }[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.body) posts.push({ url, body: JSON.parse(String(init.body)) })
+        return { ok: true, json: async () => (url.endsWith('/verdict') ? { decision: 'accept' } : WAKE_CONFIG) }
+      }) as unknown as typeof fetch,
+    )
+    h.detector.retained = ['AAAAAAAAAAA=']
+    const { result } = await renderArmed()
+    await act(async () => {
+      h.detector.onWake({ score: 0.9, at: performance.now(), candidateId: 'abc123def456' })
+    })
+    await waitFor(() => expect(result.current.status).toBe('listening'))
+    act(() => h.emit({ type: 'user-transcript', text: 'Mission Control, never mind', final: true }))
+    await waitFor(() => expect(result.current.status).toBe('armed'))
+
+    const body = (suffix: string) => posts.find((p) => p.url.endsWith(suffix))?.body
+    expect(body('/api/voice/wake/verdict')).toMatchObject({ candidate_id: 'abc123def456' })
+    expect(body('/api/voice/wake/label')).toEqual({ label: 'false_wake', candidate_id: 'abc123def456' })
+    expect(body('/api/voice/debug/capture')).toMatchObject({
+      via_wake: true,
+      wake_candidate_id: 'abc123def456',
+      outcome: 'stopped',
+      stop_kind: 'voice',
+      stop_after_reply_s: null,
+    })
   })
 
   it("holds a wake turn's reply until the transcript carries a command, then plays it", async () => {

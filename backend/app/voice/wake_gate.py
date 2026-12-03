@@ -35,6 +35,20 @@ Decision = Literal["accept", "hold", "reject"]
 
 _CLIP_SECONDS = 2.5  # the frontend's CANDIDATE_CLIP_SECONDS
 _MAX_DIRECTION_SPREAD = 30.0
+# Bump when the rules in ``decide`` change, so captured clips record which gate judged them.
+GATE_VERSION = "2026-12-02b"
+
+
+def gate_config(settings: Settings) -> str:
+    """The gate's version and live settings, stamped on every captured wake clip."""
+    if not settings.wake_gate_enabled:
+        return f"{GATE_VERSION} off"
+    return (
+        f"{GATE_VERSION} agc_max={settings.wake_gate_agc_max:g} "
+        f"energy_min={settings.wake_gate_energy_min:g} "
+        f"speaker={settings.wake_gate_speaker_sector_start:g}-"
+        f"{settings.wake_gate_speaker_sector_end:g}"
+    )
 
 
 def usable_direction(xvf: dict[str, Any]) -> float | None:
@@ -80,9 +94,15 @@ def decide(
 
 
 def wake_verdict(
-    settings: Settings, *, provider: str, score: float, kiosk_speaking: bool
+    settings: Settings,
+    *,
+    provider: str,
+    score: float,
+    kiosk_speaking: bool,
+    candidate_id: str | None = None,
 ) -> tuple[Decision, list[str]]:
-    """Decide on one wake fire and trace the decision with its features."""
+    """Decide on one wake fire and trace the decision with its features (and,
+    when the kiosk named the candidate, store it in that clip's sidecar)."""
     xvf = None
     if settings.wake_gate_enabled and settings.wake_xvf_telemetry:
         from app.voice.xvf_telemetry import candidate_telemetry
@@ -95,4 +115,8 @@ def wake_verdict(
         f"provider={provider} score={score:.3f} speaking={'yes' if kiosk_speaking else 'no'}"
         f"{features}"
     )
+    if candidate_id:
+        from app.voice.wake_candidates import attach_verdict
+
+        attach_verdict(settings, candidate_id, decision, reasons, kiosk_speaking)
     return decision, reasons

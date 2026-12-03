@@ -968,6 +968,14 @@ class VoiceDebugCapture(BaseModel):
     transcript: dict[str, str] | None = None
     # Tool calls the model made this turn: ``{name, args, result}`` each.
     tool_calls: list[dict[str, Any]] | None = None
+    # The wake candidate that opened this turn (``WakeCandidate.id``), joining
+    # this capture to its wake clip.
+    wake_candidate_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9]{1,40}$")
+    # How the turn was stopped early, if it was: ``voice`` ("never mind") or
+    # ``tap`` (Stop on an empty wake turn), and seconds after the reply's first
+    # audio (None: before any reply). Feeds the wake clip's weak label.
+    stop_kind: Literal["voice", "tap"] | None = None
+    stop_after_reply_s: float | None = None
 
 
 class VoiceMicDiagnostic(BaseModel):
@@ -990,6 +998,11 @@ class WakeCandidate(BaseModel):
     fired: bool
     # Base64 PCM16, 16 kHz mono — about 2.5 s; capped at ~5 s.
     pcm: str = Field(default="", max_length=220_000)
+    # Kiosk-minted id, repeated on the verdict request and the turn's debug
+    # capture so the clip, its gate verdict and its session join directly.
+    id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9]{1,40}$")
+    # The episode's per-frame detector scores (2 decimals), oldest first.
+    scores: list[float] | None = Field(default=None, max_length=128)
 
 
 class WakeVerdictRequest(BaseModel):
@@ -999,6 +1012,16 @@ class WakeVerdictRequest(BaseModel):
     score: float = Field(ge=0, le=1)
     # The kiosk was playing its own reply when the detector fired.
     kiosk_speaking: bool = False
+    # ``WakeCandidate.id`` of the fire, so the verdict lands in its clip's sidecar.
+    candidate_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9]{1,40}$")
+
+
+class WakeLabelRequest(BaseModel):
+    """A household member's label for a wake clip (``POST /api/voice/wake/label``):
+    the clip ``candidate_id`` names, or the most recent fired one."""
+
+    label: Literal["false_wake"] = "false_wake"
+    candidate_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9]{1,40}$")
 
 
 class WakeVerdict(BaseModel):

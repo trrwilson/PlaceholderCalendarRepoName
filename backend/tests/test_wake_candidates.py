@@ -118,4 +118,5 @@ def test_candidate_carries_xvf_telemetry(
     assert lines[-1].endswith('xvf={"n":3,"speaker_doa_deg":108}')
     (sidecar,) = tmp_path.glob("*.json")
     saved = json.loads(sidecar.read_text())
-    assert saved == {"xvf": {"n": 3, "speaker_doa_deg": 108}, "samples": series}
+    assert saved["xvf"] == {"n": 3, "speaker_doa_deg": 108}
+    assert saved["samples"] == series

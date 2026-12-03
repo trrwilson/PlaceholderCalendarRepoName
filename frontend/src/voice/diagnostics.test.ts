@@ -1,6 +1,30 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { WakeScoreReporter } from './diagnostics'
+import { WakeScoreReporter, postFalseWake, postWakeCandidate } from './diagnostics'
+
+describe('wake candidate posts', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('sends the candidate id and score curve, and labels a false wake by id', () => {
+    const fetchMock = vi.fn(async () => ({ ok: true }) as Response)
+    vi.stubGlobal('fetch', fetchMock as unknown as typeof fetch)
+    postWakeCandidate('http://k/', {
+      provider: 'openwakeword',
+      peak: 0.9,
+      threshold: 0.65,
+      fired: true,
+      pcm: '',
+      id: 'abc123',
+      scores: [0.4, 0.9],
+    })
+    postFalseWake('http://k', 'abc123')
+    const calls = fetchMock.mock.calls as unknown as [string, RequestInit][]
+    expect(calls[0][0]).toBe('http://k/api/voice/wake/candidate')
+    expect(JSON.parse(String(calls[0][1].body))).toMatchObject({ id: 'abc123', scores: [0.4, 0.9] })
+    expect(calls[1][0]).toBe('http://k/api/voice/wake/label')
+    expect(JSON.parse(String(calls[1][1].body))).toEqual({ label: 'false_wake', candidate_id: 'abc123' })
+  })
+})
 
 describe('WakeScoreReporter', () => {
   it("reports each second's peak only when it reaches the floor", () => {

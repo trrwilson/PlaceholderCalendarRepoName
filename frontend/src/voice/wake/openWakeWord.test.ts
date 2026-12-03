@@ -80,7 +80,7 @@ describe('OpenWakeWordDetector pre-roll retention', () => {
 describe('OpenWakeWordDetector stage-1 candidates', () => {
   interface CandidateInternals extends Internals {
     handlers: { onCandidate: (c: WakeCandidate) => void } | null
-    trackCandidate(score: number, now: number, fires: boolean): void
+    trackCandidate(score: number, now: number, fires: boolean): string | undefined
   }
 
   function withCandidates(candidateThreshold?: number) {
@@ -114,14 +114,21 @@ describe('OpenWakeWordDetector stage-1 candidates', () => {
     expect(seen).toHaveLength(1)
     expect(seen[0].peak).toBe(0.6)
     expect(seen[0].fired).toBe(false)
+    expect(seen[0].id).toMatch(/^[0-9a-f]{12}$/)
+    expect(seen[0].scores).toEqual([0.35, 0.6, 0.4, 0.1, 0.1, 0.1])
     expect(sampleCount(seen[0].pcm)).toBe(WAKE_SAMPLE_RATE * 2.5)
   })
 
   it('closes the episode at once on a fire', () => {
     const { internals, seen } = withCandidates(0.3)
     internals.trackCandidate(0.5, 0, false)
-    internals.trackCandidate(0.9, 80, true)
+    const firedId = internals.trackCandidate(0.9, 80, true)
     expect(seen.map((c) => [c.peak, c.fired])).toEqual([[0.9, true]])
+    // The fire's WakeEvent carries the same id, so the turn can name its clip.
+    expect(firedId).toBe(seen[0].id)
+    internals.trackCandidate(0.5, 160, false)
+    internals.trackCandidate(0.9, 240, true)
+    expect(seen[1].id).not.toBe(seen[0].id)
   })
 
   it('reports nothing without a candidate threshold', () => {

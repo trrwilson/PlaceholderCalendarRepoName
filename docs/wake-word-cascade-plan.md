@@ -95,6 +95,41 @@ the last stage accepts.
    tentative cue, stage-3 (extend the reply hold) commits. Update `docs/voice-commands.md`,
    `docs/audio-pipeline.md` and the bake-off doc.
 
+## Capture for retraining: linkage, labels, retention
+
+Still written only inside `MISSION_CONTROL_WAKE_CANDIDATE_CAPTURE_UNTIL`, never while
+privacy mode is on (`app/voice/wake_candidates.py`, `app/voice/wake_labels.py`).
+
+- **Linkage.** The kiosk mints a 12-hex candidate id per episode
+  (`openWakeWord.ts`). It is in the clip name
+  (`<stamp>-<score>-<fired|cand>-<id>.wav`), on the fire's verdict request, and in the
+  turn's debug capture sidecar (`wake_candidate_id`), so a clip joins its session directly.
+- **Sidecar** (JSON beside the WAV): `xvf` / `samples` as before; `scores` (the
+  episode's per-frame scores); `gate` (`decision`, `reasons`, `speaking`);
+  `provenance` (model file + 12-char SHA-256, provider, threshold, candidate
+  threshold, gate version/config, the AGC gain the telemetry read, local + UTC time);
+  `label`. The XVF beam mode is not read back, so it is not stamped.
+- **Labels** (`label.auto`, set when the linked turn's capture lands; `label.human`
+  from the kiosk):
+  - `likely_false`: the wake turn was abandoned with no command, had an empty
+    transcript, or was stopped ("never mind", or Stop on a still-empty turn) before
+    or within 2 s of the reply's first audio.
+  - `likely_true`: outcome `ok` and at least two words besides the wake phrase.
+  - `probable_miss`: a clip that did not open a turn (below threshold, or
+    gate-rejected), followed within 10 s by push-to-talk or a `likely_true` wake.
+  - `unknown`: anything else. A gate reject starts as `unknown` with signal `gate-reject`.
+  - `human: false_wake`: the wake turn was stopped ("never mind", or Stop with no
+    content) within 5 s of opening (`POST /api/voice/wake/label`, LAN + privacy gated).
+    A deliberate "Mission Control, never mind" is labelled too — check before training.
+- **Retention** (`…_CAPTURE_KEEP` is the overall cap): never delete `fired` clips,
+  human-labelled clips, or `probable_miss` / `likely_false`; prune unlabelled `cand`
+  clips first, lowest score then oldest, then labelled ones. The protected set can
+  exceed the cap.
+- **Triage**: from `backend/`, `python -m scripts.wake_triage --wake-dir wake-captures
+  --session-dir voice-captures --out wake-triage.csv`. One row per clip (gate, labels,
+  linked transcript/outcome, DOA, model hash), high-score `likely_false` first, then
+  `probable_miss`, then conflicting labels. Read-only; old clips load with empty columns.
+
 ## Interim gate (2026-12-02, live)
 
 A stop-gap ahead of steps 2–5, after an audiobook in the next room caused ~6 false

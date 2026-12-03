@@ -11,7 +11,7 @@ import {
   VoiceUnavailableError,
   createVoiceProvider,
 } from './providers'
-import { postVoiceDiagnostic, requestWakeVerdict } from './diagnostics'
+import { postFalseWake, postVoiceDiagnostic, requestWakeVerdict } from './diagnostics'
 import { isStopCommand } from './stopCommand'
 import { dispatchToolCall } from './tools'
 import { TurnAudio } from './turnAudio'
@@ -227,6 +227,10 @@ const WAKE_FLOOR_WINDOW_MS = 600
  * grant to `hybrid` endpointing — the client must own the answer trigger to
  * withhold it for an empty turn. */
 const WAKE_SURFACE = 'kiosk-wake'
+/** A wake turn stopped ("never mind", or a Stop tap before any content) within
+ *  this long of opening is reported as a false wake on its captured clip
+ *  (`POST /api/voice/wake/label`) — training data only, no behaviour change. */
+const FALSE_WAKE_WINDOW_MS = 5_000
 /** Wake turn only: the reply (audio, tool calls, completion) is held until a
  *  final user transcript with a real command arrives. If the model finishes and
  *  none has come within this long, the turn is dropped silently — a false wake on
@@ -391,6 +395,9 @@ export function useVoiceSession({
     diagnostics: { invokeGateEnabled: boolean; provider: string }
   } | null>(null)
   const viaWakeRef = useRef(false)
+  /** The wake candidate that opened this turn, and when the turn opened. */
+  const wakeCandidateIdRef = useRef<string | null>(null)
+  const turnOpenedAtRef = useRef(0)
   /** True once a gate control command has been sent this turn, so we always send the matching close. */
   const gateTurnRef = useRef(false)
   /** `ptt` (button) vs `wake` (keyword). A wake turn tolerates leading silence,
@@ -569,6 +576,15 @@ export function useVoiceSession({
     }, RESPONSE_TIMEOUT_MS)
   }, [clearWatchdog, recordFailure])
 
+  // A wake turn stopped in its first seconds labels its captured clip
+  // `false_wake` (only when the clip is known — never a guess at another one).
+  const reportEarlyWakeStop = useCallback(() => {
+    const candidateId = wakeCandidateIdRef.current
+    if (activationStyleRef.current !== 'wake' || !candidateId) return
+    if (performance.now() - turnOpenedAtRef.current > FALSE_WAKE_WINDOW_MS) return
+    postFalseWake(apiBaseUrl, candidateId)
+  }, [apiBaseUrl])
+
   const processEvent = useCallback(
     (event: VoiceEvent) => {
       switch (event.type) {
@@ -578,6 +594,8 @@ export function useVoiceSession({
           if (event.final && isStopCommand(withoutWakePhrase(event.text))) {
             timelineRef.current?.mark('stop-command')
             voiceDebugRecorder.note({ outcome: 'stopped', transcript: { user: event.text, assistant: '' } })
+            voiceDebugRecorder.noteStop('voice')
+            reportEarlyWakeStop()
             finishTurn()
             break
           }
@@ -614,6 +632,7 @@ export function useVoiceSession({
           break
         case 'audio': {
           armWatchdog()
+          voiceDebugRecorder.markReplyStart()
           // Enqueue first; only mark the sink busy if a buffer was actually
           // scheduled, so a decode failure can't wedge the turn in 'speaking'.
           const queued = sinkRef.current?.enqueue(event.data) ?? false
@@ -766,7 +785,16 @@ export function useVoiceSession({
           break
       }
     },
-    [apiBaseUrl, armWatchdog, clearContentGate, clearWatchdog, finishTurn, maybeFinish, recordFailure],
+    [
+      apiBaseUrl,
+      armWatchdog,
+      clearContentGate,
+      clearWatchdog,
+      finishTurn,
+      maybeFinish,
+      recordFailure,
+      reportEarlyWakeStop,
+    ],
   )
 
   // Wake turns hold the reply until a final transcript carries a real command
@@ -838,6 +866,10 @@ export function useVoiceSession({
         awaitingContentRef.current = false
         timelineRef.current?.mark('turn-abandoned-empty', { reason })
         voiceDebugRecorder.note({ outcome: 'abandoned' })
+        if (reason === 'tap') {
+          voiceDebugRecorder.noteStop('tap')
+          reportEarlyWakeStop()
+        }
         finishTurn()
         return
       }
@@ -864,7 +896,7 @@ export function useVoiceSession({
       setStatus('thinking')
       armWatchdog()
     },
-    [armWatchdog, clearContentTimeout, finishTurn, recordFailure],
+    [armWatchdog, clearContentTimeout, finishTurn, recordFailure, reportEarlyWakeStop],
   )
 
   const stopTurn = useCallback(() => endUserTurn('tap'), [endUserTurn])
@@ -1041,10 +1073,12 @@ export function useVoiceSession({
     [clearContentGate, endUserTurn],
   )
 
-  const startTurn = useCallback(async (opts?: { viaWake?: boolean; requireKeyword?: boolean }) => {
+  const startTurn = useCallback(async (opts?: { viaWake?: boolean; requireKeyword?: boolean; wakeCandidateId?: string }) => {
     const viaWake = opts?.viaWake === true
     if (suppressedRef.current) return
     viaWakeRef.current = viaWake
+    wakeCandidateIdRef.current = viaWake ? (opts?.wakeCandidateId ?? null) : null
+    turnOpenedAtRef.current = performance.now()
     if (!viaWake && (status === 'listening' || status === 'connecting')) return
     if (status === 'unavailable' && errorRef.current?.kind === 'disabled') return
     teardown()
@@ -1113,6 +1147,7 @@ export function useVoiceSession({
         sampleRate: session.inputSampleRate,
         viaWake,
         apiBaseUrl,
+        wakeCandidateId: wakeCandidateIdRef.current ?? undefined,
       })
       const { provider, model } = timeline.toReport()
       voiceDebugRecorder.note({ provider: provider ?? null, model: model ?? null })
@@ -1217,7 +1252,7 @@ export function useVoiceSession({
   // connection. Guarded to `armed` so a stray detection during a turn (the
   // detector is suspended then anyway) or the assistant's own audio cannot open
   // a second session.
-  const openWakeTurn = useCallback((requireKeyword: boolean, afterBargeIn: boolean) => {
+  const openWakeTurn = useCallback((requireKeyword: boolean, afterBargeIn: boolean, wakeCandidateId?: string) => {
     // A failed turn's error card must not deafen the appliance until someone
     // taps it: saying the wake phrase again dismisses it and starts a new turn.
     if (statusRef.current === 'error') setError(null)
@@ -1230,7 +1265,7 @@ export function useVoiceSession({
     activationStyleRef.current = 'wake'
     setActivationStyle('wake')
     setStatus('connecting')
-    void startTurnRef.current({ viaWake: true, requireKeyword })
+    void startTurnRef.current({ viaWake: true, requireKeyword, wakeCandidateId })
   }, [])
 
   // Every fire asks the backend's interim wake gate (a few ms on the kiosk;
@@ -1255,10 +1290,11 @@ export function useVoiceSession({
         provider: wakeApiRef.current?.diagnostics.provider ?? 'unknown',
         score: event?.score ?? 1,
         kiosk_speaking: bargingIn,
+        candidate_id: event?.candidateId,
       }).then((verdict) => {
         verdictPendingRef.current = false
         if (verdict === 'reject') return
-        openWakeTurn(verdict === 'hold', bargingIn)
+        openWakeTurn(verdict === 'hold', bargingIn, event?.candidateId)
       })
     },
     [apiBaseUrl, finishTurn, openWakeTurn],

@@ -71,6 +71,13 @@ const CANDIDATE_MAX_MS = 2_000
 /** Audio attached to a candidate, ending at its close. */
 const CANDIDATE_CLIP_SECONDS = 2.5
 
+/** 12 hex chars: unique enough across a capture window, and filename-safe. */
+export function newCandidateId(): string {
+  const uuid = globalThis.crypto?.randomUUID?.()
+  if (uuid) return uuid.replace(/-/g, '').slice(0, 12)
+  return Array.from({ length: 12 }, () => Math.floor(Math.random() * 16).toString(16)).join('')
+}
+
 // A deliberately small structural view of the onnxruntime-web surface we use, so
 // this file type-checks without the optional dependency installed.
 interface OrtTensor {
@@ -154,7 +161,8 @@ export class OpenWakeWordDetector implements WakeDetector {
   private fireAt = 0
   private debugPeak = 0
   private lastDebugAt = 0
-  private candidate: { startedAt: number; peak: number; quiet: number } | null = null
+  private candidate: { id: string; startedAt: number; peak: number; quiet: number; scores: number[] } | null =
+    null
 
   /** Rolling capture of recent mic audio, so a wake fire can flush the start of
    * the command (which the person often speaks *through* the wake phrase). */
@@ -354,14 +362,14 @@ export class OpenWakeWordDetector implements WakeDetector {
       }
 
       const fires = score >= this.config.threshold && now - this.lastFireAt >= this.config.cooldownMs
-      this.trackCandidate(score, now, fires)
+      const candidateId = this.trackCandidate(score, now, fires)
 
       if (fires) {
         this.lastFireAt = now
         this.fireAt = now
         // Keep the rolling buffer — it already holds the run-up to the phrase and
         // the start of the command; `takeRetainedAudio` reads it back with a lead.
-        const event: WakeEvent = { score, at: now }
+        const event: WakeEvent = { score, at: now, candidateId }
         this.handlers?.onWake(event)
       }
     } catch (cause) {
@@ -374,26 +382,31 @@ export class OpenWakeWordDetector implements WakeDetector {
   /** Group per-frame scores into candidate episodes and report each once it
    *  closes. A fire closes its episode at once — detection suspends right after,
    *  and `takeRetainedAudio` will clear the ring the clip is read from. */
-  private trackCandidate(score: number, now: number, fires: boolean): void {
+  private trackCandidate(score: number, now: number, fires: boolean): string | undefined {
     const threshold = this.config.candidateThreshold
-    if (threshold === undefined || !this.handlers?.onCandidate) return
+    if (threshold === undefined || !this.handlers?.onCandidate) return undefined
     let episode = this.candidate
     if (score >= threshold) {
-      if (!episode) episode = this.candidate = { startedAt: now, peak: 0, quiet: 0 }
+      if (!episode) episode = this.candidate = { id: newCandidateId(), startedAt: now, peak: 0, quiet: 0, scores: [] }
       episode.peak = Math.max(episode.peak, score)
       episode.quiet = 0
     } else if (episode) {
       episode.quiet += 1
     }
-    if (!episode) return
+    if (!episode) return undefined
+    episode.scores.push(Math.round(score * 100) / 100)
     if (fires || episode.quiet >= CANDIDATE_HANG_FRAMES || now - episode.startedAt >= CANDIDATE_MAX_MS) {
       this.candidate = null
       const event: WakeCandidate = {
+        id: episode.id,
         peak: episode.peak,
+        scores: episode.scores,
         fired: fires,
         pcm: floatToPcm16Base64(this.preroll.readLast(CANDIDATE_CLIP_SECONDS)),
       }
       this.handlers.onCandidate(event)
+      return fires ? episode.id : undefined
     }
+    return undefined
   }
 }

@@ -63,12 +63,19 @@ export interface WakeEvent {
   score: number
   /** `performance.now()` at detection — the zero point for activation latency. */
   at: number
+  /** The {@link WakeCandidate.id} this fire closed, when the detector reports candidates. */
+  candidateId?: string
 }
 
 /** One stage-1 candidate: a score episode that reached `candidateThreshold`. */
 export interface WakeCandidate {
+  /** Kiosk-minted id; repeated on the fire's verdict request and the turn's
+   *  debug capture so the backend can join clip, verdict and session. */
+  id: string
   /** Highest score in the episode. */
   peak: number
+  /** The episode's per-frame scores, oldest first (2 decimals). */
+  scores: number[]
   /** The episode ended in an activation. */
   fired: boolean
   /** ~2.5 s of audio ending at the episode's close, base64 PCM16 16 kHz mono. */

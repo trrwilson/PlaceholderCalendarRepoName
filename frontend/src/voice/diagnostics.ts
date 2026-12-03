@@ -19,13 +19,33 @@ export function postVoiceDiagnostic(apiBaseUrl: string, event: string, details: 
  *  window is open) → `POST /api/voice/wake/candidate`. Best effort, like above. */
 export function postWakeCandidate(
   apiBaseUrl: string,
-  candidate: { provider: string; peak: number; threshold: number; fired: boolean; pcm: string },
+  candidate: {
+    provider: string
+    peak: number
+    threshold: number
+    fired: boolean
+    pcm: string
+    id?: string
+    scores?: number[]
+  },
 ): void {
   const url = `${apiBaseUrl.replace(/\/$/, '')}/api/voice/wake/candidate`
   void fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(candidate),
+  }).catch(() => {})
+}
+
+/** A household member's "that was a false wake" on a captured wake clip
+ *  (`POST /api/voice/wake/label`; the backend labels the clip `candidateId`
+ *  names, else its most recent fired one). Best effort. */
+export function postFalseWake(apiBaseUrl: string, candidateId: string | null): void {
+  const url = `${apiBaseUrl.replace(/\/$/, '')}/api/voice/wake/label`
+  void fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ label: 'false_wake', candidate_id: candidateId }),
   }).catch(() => {})
 }
 
@@ -37,7 +57,7 @@ export type WakeVerdict = 'accept' | 'hold' | 'reject'
  *  deafens the kiosk. */
 export async function requestWakeVerdict(
   apiBaseUrl: string,
-  fire: { provider: string; score: number; kiosk_speaking: boolean },
+  fire: { provider: string; score: number; kiosk_speaking: boolean; candidate_id?: string },
   timeoutMs = 400,
 ): Promise<WakeVerdict> {
   const url = `${apiBaseUrl.replace(/\/$/, '')}/api/voice/wake/verdict`
