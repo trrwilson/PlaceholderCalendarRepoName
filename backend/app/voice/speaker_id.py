@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import io
 import json
+import threading
 import wave
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -265,3 +266,55 @@ def annotate_capture(settings, wav_path: Path) -> SpeakerGuess | None:
     except Exception as exc:  # noqa: BLE001 — log-only prototype must never break capture
         note(f"speaker: failed on {wav_path.name}: {exc}")
         return None
+
+
+# --- live turns (relay) -------------------------------------------------------
+
+
+def turn_identifier(settings):
+    """``(pcm16_mono, sample_rate) -> SpeakerGuess`` for live relay turns, or None.
+
+    None when speaker ID is off or its model / profiles are missing, so the relay
+    adds no work and no note.
+    """
+    if not settings.speaker_id_enabled or (loaded := _loaded(settings)) is None:
+        return None
+    thresholds = thresholds_from(settings)
+    embedder = loaded[0]
+    if isinstance(embedder, OnnxEmbedder) and embedder._session is None:
+        # Load the model while the person is still talking, not at the answer.
+        threading.Thread(
+            target=embedder, args=(np.zeros(SAMPLE_RATE, np.float32),), daemon=True
+        ).start()
+
+    def identify_pcm(pcm: bytes, sample_rate: int) -> SpeakerGuess:
+        loaded = _loaded(settings)
+        if loaded is None:
+            return SpeakerGuess(UNKNOWN, "no_profiles")
+        embedder, profiles = loaded
+        x = np.frombuffer(pcm[: len(pcm) // 2 * 2], dtype="<i2").astype(np.float32) / 32768.0
+        return identify_audio(resample(x, sample_rate, SAMPLE_RATE), embedder, profiles, thresholds)
+
+    return identify_pcm
+
+
+def speaker_note(guess: SpeakerGuess, calendar_names: list[str]) -> str:
+    """The system note the relay adds to a turn, naming the speaker (or not).
+
+    A profile label maps to the calendar whose display name starts with it
+    ("sarah" -> "Sarah Shapro"); otherwise the label itself, capitalised.
+    """
+    if guess.label == UNKNOWN:
+        return (
+            "Speaker note: who is speaking this turn could not be identified. If they "
+            "say I, me or my, answer for the household and say whose each item is."
+        )
+    name = next(
+        (n for n in calendar_names if n.lower().split(" ")[0] == guess.label.lower()),
+        guess.label.capitalize(),
+    )
+    first = name.split(" ")[0]
+    return (
+        f"Speaker note: the person speaking this turn is {first} ({name}'s calendar). "
+        f"I, me and my mean {first}: answer from {first}'s events and address them as you."
+    )

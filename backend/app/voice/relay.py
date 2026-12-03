@@ -35,6 +35,8 @@ UNVERIFIED against live Azure resources — see
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import json
 import secrets
 import time
@@ -62,6 +64,9 @@ class UpstreamConfig:
     #: -> the kiosk's ``activity-end`` asks for the reply; ``provider`` -> the
     #: provider answers on its own VAD endpoint and ``activity-end`` only commits.
     endpointing: str = "client"
+    #: calendar display names, so a speaker-ID note can name the speaker the way
+    #: the prompt does ("Sarah Shapro"). See ``app/voice/speaker_id.py``.
+    calendar_names: tuple[str, ...] = ()
 
 
 @dataclass
@@ -239,6 +244,9 @@ class _RelayTurn:
     #: In ``provider`` mode the provider VAD triggers the reply itself, so
     #: ``activity-end`` must not also send ``response.create``.
     endpointing: str = "client"
+    #: the user's input audio this turn (PCM16 24 kHz), kept only while speaker
+    #: ID is on, capped at ``_SPEAKER_AUDIO_MAX_BYTES``.
+    audio: bytearray | None = None
 
     def follow_up_ready(self) -> bool:
         return self.made_calls and self.response_done and not self.awaiting
@@ -254,6 +262,12 @@ class _RelayTurn:
 #: A single response calling more tools than this is looping (seen live: 25x
 #: get_events). Cancel it and ask for a plain answer with what we have.
 _MAX_TOOL_CALLS_PER_RESPONSE = 8
+
+#: Speaker ID: input sample rate, the most recent audio kept (~12 s), and how long
+#: the answer may wait on the guess before going out without a note.
+_INPUT_RATE = 24_000
+_SPEAKER_AUDIO_MAX_BYTES = 12 * _INPUT_RATE * 2
+_SPEAKER_TIMEOUT_S = 0.5
 
 
 def translate_upstream(event: dict, turn: _RelayTurn | None = None) -> list[dict]:
@@ -387,7 +401,7 @@ async def _safe_send_json(ws: WebSocket, payload: dict) -> None:
 
 
 async def _pump_client_to_upstream(
-    client: WebSocket, upstream, *, ready: asyncio.Event, turn: _RelayTurn
+    client: WebSocket, upstream, *, ready: asyncio.Event, turn: _RelayTurn, speaker=None
 ) -> None:
     # Hold the kiosk's audio until the provider has applied our `session.update`
     # (`session.updated`), so early frames aren't processed under the default
@@ -402,9 +416,58 @@ async def _pump_client_to_upstream(
             frame = json.loads(raw)
         except json.JSONDecodeError:
             continue
-        for outgoing in translate_client(frame, turn=turn):
+        outgoing_frames = translate_client(frame, turn=turn)
+        if turn.audio is not None:
+            outgoing_frames = await _with_speaker_note(frame, outgoing_frames, turn, speaker)
+        for outgoing in outgoing_frames:
             await upstream.send(json.dumps(outgoing))
         await _maybe_request_answer(upstream, turn)
+
+
+async def _with_speaker_note(
+    frame: dict, frames: list[dict], turn: _RelayTurn, speaker
+) -> list[dict]:
+    """Buffer the turn's audio; at the answer trigger, slot a speaker note in.
+
+    The note goes after the commit and before ``response.create``, so the model
+    reads it with the user's audio already in the conversation and before it
+    answers. Embedding a few seconds takes ~0.1 s; past ``_SPEAKER_TIMEOUT_S``
+    the answer goes out without a note rather than waiting.
+    """
+    if frame.get("type") == "audio":
+        try:
+            turn.audio.extend(base64.b64decode(frame.get("data", "")))
+        except (binascii.Error, ValueError):
+            return frames
+        del turn.audio[:-_SPEAKER_AUDIO_MAX_BYTES]
+        return frames
+    create = {"type": "response.create"}
+    if create not in frames or speaker is None:
+        return frames
+    identify, names = speaker
+    pcm = bytes(turn.audio)
+    turn.audio.clear()
+    started = time.monotonic()
+    try:
+        guess = await asyncio.wait_for(
+            asyncio.to_thread(identify, pcm, _INPUT_RATE), _SPEAKER_TIMEOUT_S
+        )
+    except Exception as exc:  # noqa: BLE001 - never hold up or break the answer
+        note(f"speaker: live guess skipped ({exc.__class__.__name__})")
+        return frames
+    from app.voice.speaker_id import speaker_note
+
+    note(f"speaker: live {guess.summary()} in {(time.monotonic() - started) * 1000:.0f} ms")
+    item = {
+        "type": "conversation.item.create",
+        "item": {
+            "type": "message",
+            "role": "system",
+            "content": [{"type": "input_text", "text": speaker_note(guess, list(names))}],
+        },
+    }
+    i = frames.index(create)
+    return [*frames[:i], item, *frames[i:]]
 
 
 async def _pump_upstream_to_client(
@@ -432,6 +495,19 @@ async def _pump_upstream_to_client(
         await _maybe_request_answer(upstream, turn)
 
 
+def _speaker_identifier(config: UpstreamConfig):
+    """``(identify, calendar_names)`` when speaker ID is on and provisioned, else None."""
+    try:
+        from app.config import get_settings
+        from app.voice.speaker_id import turn_identifier
+
+        identify = turn_identifier(get_settings())
+    except Exception as exc:  # noqa: BLE001 - optional feature; the relay must still run
+        note(f"speaker: unavailable ({exc})")
+        return None
+    return (identify, config.calendar_names) if identify is not None else None
+
+
 def _is_clean_end(exc: BaseException | None) -> bool:
     """A socket on either side closing is a normal end of turn, not a failure."""
     if exc is None or isinstance(exc, WebSocketDisconnect | asyncio.CancelledError):
@@ -452,9 +528,14 @@ async def run_relay(client: WebSocket, config: UpstreamConfig) -> None:
             )
             ready = asyncio.Event()
             turn = _RelayTurn(endpointing=config.endpointing)
+            speaker = _speaker_identifier(config)
+            if speaker is not None:
+                turn.audio = bytearray()
             tasks = [
                 asyncio.create_task(
-                    _pump_client_to_upstream(client, upstream, ready=ready, turn=turn)
+                    _pump_client_to_upstream(
+                        client, upstream, ready=ready, turn=turn, speaker=speaker
+                    )
                 ),
                 asyncio.create_task(
                     _pump_upstream_to_client(client, upstream, ready=ready, turn=turn)

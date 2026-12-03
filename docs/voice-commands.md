@@ -144,6 +144,22 @@ or **Month**.
 **Limits:** The spoken summary is short — for a whole month it will name only a
 few highlights and expects you to read the screen.
 
+### "What's *my* next event?" (speaker ID, prototype)
+
+**Say:** "What's my next event?" · "Am I free Thursday at 3?" · "When's my
+dentist appointment?"
+
+**Does:** When speaker ID is on (`MISSION_CONTROL_SPEAKER_ID_ENABLED`, enrolled
+voices), the kiosk recognises who is talking and answers from that person's
+calendar ("Your next event is…"). If it can't tell, it answers for the household
+and says whose each item is.
+
+**Limits:** Azure voice providers only (the audio has to pass through the
+backend). Short commands ("stop the timer") and quiet or distant speech often
+come out unidentified — that is deliberate, not a fault. A coarse household
+convenience, not security: it never unlocks anything. See
+`docs/speaker-id-prototype.md`.
+
 ---
 
 ## Moving the display

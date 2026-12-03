@@ -1,8 +1,9 @@
 # Speaker ID prototype (log-only)
 
 **Status:** prototype, off by default. Guesses which enrolled household member
-spoke a voice turn — `travis`, `sarah`, or `unknown` — and only *logs* it. No
-tool, prompt, or display behaviour depends on it yet.
+spoke a voice turn — `travis`, `sarah`, or `unknown`. On the Azure relay path it
+also tells the model who is speaking so "my" resolves to that person; elsewhere
+it only logs.
 
 ## Why and what
 
@@ -16,7 +17,7 @@ compared against per-person enrolment centroids.
   beats the runner-up by `min_margin`. Short (< 1 s voiced) or quiet audio is
   `unknown` before embedding: on the XVF3800, far-field speech and TV embed
   alike, so a quality floor beats a guess.
-- Hook: when `MISSION_CONTROL_SPEAKER_ID_ENABLED=true`, each stored voice debug
+- Logging: when `MISSION_CONTROL_SPEAKER_ID_ENABLED=true`, each stored voice debug
   capture gets a `speaker:` line in `voice-trace.log` and a `speaker` block in
   its `.json` sidecar. Fails open.
 - Cost: ~40 ms per 2 s / ~100 ms per 5 s of audio on sartra-server's CPU.
@@ -32,10 +33,24 @@ too quiet, 38 low score), no visible misattribution. **Small n and labels drawn
 from context — not an accuracy claim.** The open risks are position/voice-effort
 shift (couch and kitchen turns land near threshold) and quiet far-field speech.
 
-Note for the next stage: voice tools execute in the **browser** dispatcher
-(`app/voice/AGENTS.md`), so resolving `owner="speaker"` needs the browser to
-ask the backend for the turn's guess (or the relay to attach it) — not designed
-yet. On the Gemini path the backend sees only the wake clip.
+2026-12-03 enrolment: 9 Travis turns (kitchen, at the kiosk, couch around the
+corner) and 14 Sarah turns (sink, garage door, five more spots) — leave-one-out
+23/23 correct, no unknowns, cross-person scores near zero.
+
+## Resolving "my" (Azure relay)
+
+The schedule digest in the prompt already tags every event with its owner, so
+no tool changes are needed: the relay (`app/voice/relay.py`) buffers the turn's
+input audio and, at the answer trigger, puts a system **Speaker note** between
+the buffer commit and `response.create` — "the person speaking is Sarah (Sarah
+Shapro's calendar)…", or "could not be identified… answer for the household".
+Labels map to calendars by first name. The guess runs in a thread with a 0.5 s
+budget (typically ~0.1 s; the model is warmed when the relay opens); past that
+the answer goes out without a note. Trace: `speaker: live guess=…`.
+
+Not covered: Gemini (browser-direct; the backend never sees turn audio) and
+`provider` endpointing (the provider answers on its own, so there is no trigger
+to slot the note before). Wake turns are always `hybrid`, so they are covered.
 
 ## Provisioning (per install, never committed)
 

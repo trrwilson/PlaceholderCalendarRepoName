@@ -200,16 +200,19 @@ const AEC_SETTLE_MS = 250
  * basic keyword tier only briefly opens the mic to the cloud.
  * See docs/voice-activation-ux-mvp.md. */
 const WAKE_CONTENT_TIMEOUT_MS = 3_500
-/** Wake turn content gate — the live-mic RMS that means the *command* has
- * actually started, as distinct from the keyword tail, a cough, or a far-field
- * mic's own noise floor. Deliberately well above `SPEECH_RMS`: a wake turn asks
- * "have they started talking yet?" against a wide-open far-field mic, where room
- * noise and an on-device passthrough gate routinely sit around 0.01–0.02 RMS and
- * would trip the ordinary speech gate on the keyword→command silence. */
-const WAKE_CONTENT_RMS = 0.03
+/** Wake turn content gate — the minimum live-mic RMS that can mean the *command*
+ * has started, as distinct from the keyword tail, a cough, or the mic's own
+ * floor. The real bar is relative (`WAKE_CONTENT_FLOOR_MULT` × the sampled room
+ * floor), so a noisy room still needs ~0.03–0.05; this absolute minimum only
+ * matters in a quiet room. It was 0.03 (sized for the Invoke's noisy far-field
+ * feed) and on the XVF3800 it rejected a talker around a corner at ~0.015–0.035
+ * RMS — 10–20× a 0.0016 floor — abandoning real turns (2026-12-03 couch /
+ * closet captures). */
+const WAKE_CONTENT_RMS = 0.012
 /** …and the bar is also at least this multiple of the room floor sampled over
  * the opening window, so a loud room can't open the gate on its own noise. The
- * sampled floor is clamped to [`SPEECH_RMS`, `WAKE_FLOOR_CEILING`] first. */
+ * sampled floor is clamped to [`SPEECH_RMS_FLOOR`, `WAKE_FLOOR_CEILING`] first
+ * (no sample at all falls back to `SPEECH_RMS`). */
 const WAKE_CONTENT_FLOOR_MULT = 2.5
 const WAKE_FLOOR_CEILING = 0.02
 /** Consecutive ~100 ms mic frames that must clear the bar before the gate opens.
@@ -923,7 +926,7 @@ export function useVoiceSession({
       // `WAKE_CONTENT_TIMEOUT_MS` (a separate timer) end the turn.
       if (awaitingContentRef.current) {
         const floor = Number.isFinite(wakeFloorRef.current)
-          ? Math.min(Math.max(wakeFloorRef.current, SPEECH_RMS), WAKE_FLOOR_CEILING)
+          ? Math.min(Math.max(wakeFloorRef.current, SPEECH_RMS_FLOOR), WAKE_FLOOR_CEILING)
           : SPEECH_RMS
         const bar = Math.max(WAKE_CONTENT_RMS, floor * WAKE_CONTENT_FLOOR_MULT)
         if (rms >= bar) {

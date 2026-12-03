@@ -86,6 +86,7 @@ class AzureOpenAIRealtimeAdapter:
             headers={"api-key": settings.azure_openai_api_key},
             session_update=session,
             endpointing=endpointing,
+            calendar_names=tuple(calendar_names),
         )
         ttl = settings.voice_relay_ticket_ttl_seconds
         ticket = issue_ticket(config, ttl)

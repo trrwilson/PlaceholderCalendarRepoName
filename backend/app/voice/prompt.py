@@ -112,6 +112,8 @@ def build_system_instruction(
             f"The household calendars, one per person, belong to: {calendars}. Refer to "
             'people by these names (e.g. "Travis has a dentist appointment"), never by '
             "an email address or account handle.",
+            "A turn may carry a 'Speaker note' saying who is talking; when it names "
+            "someone, I / me / my mean that person.",
             "",
             "Answer in English, out loud, in one or two sentences — give the real answer "
             "(how many things, and the notable ones with times), not just 'here is the "

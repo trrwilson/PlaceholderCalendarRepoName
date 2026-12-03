@@ -674,6 +674,24 @@ describe('wake-word / voice state machine', () => {
     await waitFor(() => expect(h.session.endActivity).toHaveBeenCalledTimes(1))
   })
 
+  it('a quiet talker in a quiet room opens the gate (around-the-corner level)', async () => {
+    const { result } = await renderArmed()
+    await act(async () => {
+      h.fireWake()
+    })
+    await waitFor(() => expect(result.current.status).toBe('listening'))
+
+    // 2026-12-03 couch capture: a ~0.0016 RMS room floor, then a command from
+    // around a corner at ~0.015–0.035 — never three frames over the old 0.03 bar.
+    await act(async () => {
+      for (let i = 0; i < 4; i += 1) h.level(0.0016)
+      await new Promise((r) => setTimeout(r, 300))
+      for (const rms of [0.029, 0.021, 0.016, 0.013, 0.034, 0.024]) h.level(rms)
+    })
+    act(() => result.current.stopTurn())
+    await waitFor(() => expect(h.session.endActivity).toHaveBeenCalledTimes(1))
+  })
+
   it('steady far-field room noise does not open the content gate', async () => {
     const { result } = await renderArmed()
     await act(async () => {
