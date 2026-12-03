@@ -123,6 +123,24 @@ const NOISE_FLOOR_CEILING = 0.03
  * talking", stalling the turn out to the backstop or `MAX_LISTEN_MS`. This
  * still sits well under a speaking level. */
 const NOISE_FLOOR_SAMPLE_CEILING = 0.028
+/** A loud but *steady* room — a filling tub's pipe, a dishwasher, a dryer's hum —
+ *  sits above both `NOISE_FLOOR_SAMPLE_CEILING` and `NOISE_FLOOR_CEILING`, so the
+ *  floor above was never sampled (or was capped under the noise) and every frame
+ *  read as "still talking" until `MAX_LISTEN_MS` (2026-12-02: a ceiling pipe at
+ *  ~0.031 RMS, three wake turns all ran the full 15 s). Frames whose level holds
+ *  within this max/min ratio over `STEADY_NOISE_FRAMES` are trusted as room noise
+ *  at any level — a voice never holds that still. */
+const STEADY_NOISE_RATIO = 1.35
+const STEADY_NOISE_FRAMES = 6
+/** ...but never above this: past it a "steady" stretch is more likely a held
+ *  vowel than a room (speech on the array runs 0.05–0.2; that pipe ~0.031, a
+ *  dishwasher ~0.02 — docs/audio-pipeline.md). */
+const STEADY_NOISE_MAX = 0.045
+/** End-of-speech gate over a steady loud floor. Much tighter than
+ *  `NOISE_FLOOR_MULT`: speech over that pipe peaked only 4–6 dB above it, so 1.8×
+ *  would have read the speech itself as silence; the steadiness that qualified
+ *  the floor (±~10%) is what makes a small margin safe. */
+const STEADY_NOISE_MULT = 1.25
 /** Consecutive ~100 ms frames clearing `voiceGate` required before a frame
  * counts as renewed speech and resets the silence-hold clock. A bursty,
  * non-steady noise source (a running clothes dryer's tumble, not a flat fan
@@ -392,6 +410,10 @@ export function useVoiceSession({
    *  per-frame minimum, post-AEC-settle, pre-`spoke`). Lifts the end-of-speech
    *  gate above a noisy far-field feed — see `NOISE_FLOOR_MULT`. Reset per turn. */
   const noiseFloorRef = useRef(Infinity)
+  /** The lowest steady level heard this turn (see `STEADY_NOISE_RATIO`), with
+   *  the recent frames it is judged over. Reset per turn. */
+  const steadyNoiseRef = useRef(Infinity)
+  const recentFramesRef = useRef<number[]>([])
   /** Count of consecutive frames currently clearing `voiceGate` in `handleLevel`
    *  (see `SILENCE_RESET_FRAMES`). Reset per turn and whenever a frame falls
    *  back under the gate. */
@@ -864,6 +886,27 @@ export function useVoiceSession({
       if (awaitingContentRef.current && listenedMs < WAKE_FLOOR_WINDOW_MS) {
         wakeFloorRef.current = Math.min(wakeFloorRef.current, rms)
       }
+      // Steady stretches are room noise whenever they occur — a voice never holds
+      // that still — and a lower floor only makes the endpointer more patient.
+      const frames = recentFramesRef.current
+      frames.push(rms)
+      if (frames.length > STEADY_NOISE_FRAMES) frames.shift()
+      const low = Math.min(...frames)
+      if (
+        frames.length === STEADY_NOISE_FRAMES &&
+        Math.max(...frames) <= low * STEADY_NOISE_RATIO &&
+        low <= STEADY_NOISE_MAX &&
+        low < steadyNoiseRef.current
+      ) {
+        steadyNoiseRef.current = low
+        // If nothing yet rose above this steady level, what armed `spoke` was the
+        // room itself (a loud floor clears the absolute gate before it can be
+        // measured) — disarm it, or the turn would end before anyone spoke.
+        if (spokeRef.current && speechLevelRef.current <= low * STEADY_NOISE_RATIO) {
+          spokeRef.current = false
+          aboveGateRunRef.current = 0
+        }
+      }
 
       // While the echo canceller converges, keep the silence clock fresh but
       // don't trust the level enough to arm `spoke` or grow the speech-level
@@ -921,12 +964,17 @@ export function useVoiceSession({
       // the fixed `SPEECH_RMS_FLOOR` still reads as silence when speech stops.
       // The same floor also raises the first-arm gate, so that noise cannot open
       // a turn on its own either.
-      const endpointFloor = Number.isFinite(noiseFloorRef.current)
+      const quietFloor = Number.isFinite(noiseFloorRef.current)
         ? Math.min(
             Math.max(SPEECH_RMS_FLOOR, noiseFloorRef.current * NOISE_FLOOR_MULT),
             NOISE_FLOOR_CEILING,
           )
         : SPEECH_RMS_FLOOR
+      // A steady room louder than the quiet-room cap: gate just above it instead.
+      const endpointFloor =
+        Number.isFinite(steadyNoiseRef.current) && steadyNoiseRef.current * NOISE_FLOOR_MULT > NOISE_FLOOR_CEILING
+          ? Math.max(quietFloor, steadyNoiseRef.current * STEADY_NOISE_MULT)
+          : quietFloor
       const voiceGate = spokeRef.current
         ? Math.max(endpointFloor, speechLevelRef.current * SPEECH_LEVEL_FRACTION)
         : Math.max(SPEECH_RMS, endpointFloor)
@@ -1004,6 +1052,8 @@ export function useVoiceSession({
     wakeFloorRef.current = Infinity
     wakeContentRunRef.current = 0
     noiseFloorRef.current = Infinity
+    steadyNoiseRef.current = Infinity
+    recentFramesRef.current = []
     // Push-to-talk with the on-device Invoke gate layered on: open the gate for
     // this manual turn (a wake activation opened it already). The matching close
     // goes out from `teardown()`.
@@ -1065,6 +1115,8 @@ export function useVoiceSession({
       turnPeakRmsRef.current = 0
       speechLevelRef.current = 0
       noiseFloorRef.current = Infinity
+      steadyNoiseRef.current = Infinity
+      recentFramesRef.current = []
       aboveGateRunRef.current = 0
       serverVadSeenRef.current = false
       listenStartRef.current = performance.now()

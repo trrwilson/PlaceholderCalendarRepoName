@@ -231,7 +231,18 @@ the first speech of a turn (per-frame minimum, post-AEC-settle, only frames belo
 lifts both the first-arm gate and the end-of-speech floor to
 `NOISE_FLOOR_MULT` × that, capped at `NOISE_FLOOR_CEILING`. A clean mic, or a
 turn begun with no leading pause, is unchanged — the sample stays unset and the
-absolute floors apply as before. It is a floor, not a full VAD: a room whose
+absolute floors apply as before.
+
+**Loud but steady rooms** (2026-12-02: a ceiling pipe filling a tub, ~0.031 RMS,
+steady to a few percent) sat above both caps, so every frame read as "still
+talking" and three wake turns ran the full `MAX_LISTEN_MS`; the provider VAD did
+not end them either. Any stretch of `STEADY_NOISE_FRAMES` frames within
+`STEADY_NOISE_RATIO` (max/min), at or under `STEADY_NOISE_MAX`, is now trusted as
+the room's floor at any level, and the end-of-speech gate sits at
+`STEADY_NOISE_MULT` (1.25) × it — tight, because speech over that pipe peaked only
+4–6 dB above it. If nothing louder than that steady level had been heard yet, the
+"spoke" flag the noise armed is cleared, so the turn waits for the person. Expect
+the same for laundry, a dishwasher nearby or a range hood. It is a floor, not a full VAD: a room whose
 noise reaches a speaking level is past what this or any single-mic gate can
 separate. (With the XVF3800's on-device beamforming and noise handling the
 sampled floor is expected to sit well below the Invoke's; the adaptation stays as
@@ -437,7 +448,7 @@ per install. Change them with a capture in hand.
 | Where | Constants |
 | --- | --- |
 | `voice/gain.ts` | `DEFAULT_INPUT_GAIN_DB` (fallback when the backend is unreachable — keep in step with `config.py`), `LEVEL_REFERENCE_GAIN_DB` |
-| `voice/useVoiceSession.ts` | `SPEECH_RMS`, `SPEECH_LEVEL_FRACTION`, `SPEECH_RMS_FLOOR`, `SPEECH_LEVEL_CEILING`, `NOISE_FLOOR_MULT`, `NOISE_FLOOR_CEILING`, `NOISE_FLOOR_SAMPLE_CEILING`, `SILENCE_HOLD_MS`, `SERVER_VAD_BACKSTOP_MS`, `MIN_LISTEN_MS`, `MAX_LISTEN_MS`, `NO_SPEECH_TIMEOUT_MS`, `AEC_SETTLE_MS`, `PLAYOUT_GRACE_MS`, `RESPONSE_TIMEOUT_MS` |
+| `voice/useVoiceSession.ts` | `SPEECH_RMS`, `SPEECH_LEVEL_FRACTION`, `SPEECH_RMS_FLOOR`, `SPEECH_LEVEL_CEILING`, `NOISE_FLOOR_MULT`, `NOISE_FLOOR_CEILING`, `NOISE_FLOOR_SAMPLE_CEILING`, `STEADY_NOISE_RATIO`, `STEADY_NOISE_FRAMES`, `STEADY_NOISE_MAX`, `STEADY_NOISE_MULT`, `SILENCE_HOLD_MS`, `SERVER_VAD_BACKSTOP_MS`, `MIN_LISTEN_MS`, `MAX_LISTEN_MS`, `NO_SPEECH_TIMEOUT_MS`, `AEC_SETTLE_MS`, `PLAYOUT_GRACE_MS`, `RESPONSE_TIMEOUT_MS` |
 | `voice/audio.ts` | default capture / playback rates, `GAIN_LOG_INTERVAL_MS`, sink lead and cue tone |
 | `voice/speakerOut.ts` | `MAX_BUFFERED_BYTES` (WS stall threshold), `MAX_SEND_SAMPLES`, reconnect backoff |
 | `voice/speakerMix.ts` | ring seconds (how far a fast tap may run ahead) |

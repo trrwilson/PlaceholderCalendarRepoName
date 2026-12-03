@@ -588,6 +588,37 @@ describe('wake-word / voice state machine', () => {
     }
   })
 
+  it('a wake turn over a loud, steady pipe ends once the command does, not at the 15 s cap', async () => {
+    vi.useFakeTimers()
+    try {
+      const hook = renderHook(() => useVoiceSession(options))
+      await vi.waitFor(() => expect(h.detector.started).toBe(true))
+      await act(async () => {
+        h.fireWake()
+        await Promise.resolve()
+      })
+      await vi.waitFor(() => expect(hook.result.current.status).toBe('listening'))
+
+      // 2026-12-02 19:15: a ceiling pipe at ~0.031 RMS, the command 4–6 dB over it.
+      const pipe = [0.031, 0.033, 0.03, 0.032, 0.034, 0.031, 0.033, 0.03]
+      const feed = async (levels: number[]) => {
+        for (const rms of levels) {
+          await act(async () => {
+            h.level(rms)
+            vi.advanceTimersByTime(100)
+          })
+        }
+      }
+      await feed(pipe)
+      await feed([0.06, 0.091, 0.063, 0.057, 0.062, 0.058])
+      expect(h.session.endActivity).not.toHaveBeenCalled()
+      await feed([...pipe, ...pipe]) // 1.6 s back on the pipe: past the 1.2 s backstop
+      expect(h.session.endActivity).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('abandons silently when no content arrives within the content-gate timeout', async () => {
     vi.useFakeTimers()
     try {

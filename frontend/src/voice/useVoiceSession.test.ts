@@ -296,6 +296,59 @@ describe('useVoiceSession', () => {
     }
   })
 
+  it('endpoints over a loud, steady noise floor (a filling tub), not at the hard cap', async () => {
+    vi.useFakeTimers()
+    try {
+      const { result } = renderHook(() => useVoiceSession(options))
+      await act(async () => {
+        await result.current.startTurn()
+      })
+
+      // Levels from the 2026-12-02 19:15 turns: a ceiling pipe at ~0.031 RMS,
+      // steady to a few percent — above both quiet-room caps (0.028 / 0.03).
+      const pipe = [0.031, 0.033, 0.03, 0.032, 0.034, 0.031, 0.033, 0.03]
+      for (const rms of pipe) {
+        act(() => h.state.level(rms))
+        vi.advanceTimersByTime(100)
+      }
+      // The command, only 4–6 dB over the noise.
+      for (const rms of [0.06, 0.091, 0.063, 0.057, 0.05, 0.062]) {
+        act(() => h.state.level(rms))
+        vi.advanceTimersByTime(100)
+      }
+      expect(result.current.status).toBe('listening')
+
+      // Back to the pipe: the turn must end on the silence hold, not run to 15 s.
+      for (let i = 0; i < 10; i += 1) {
+        act(() => h.state.level(pipe[i % pipe.length]))
+        vi.advanceTimersByTime(100)
+      }
+      expect(result.current.status).toBe('thinking')
+      expect(h.spies.endActivity).toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not trust a fluctuating loud room as a steady floor', async () => {
+    vi.useFakeTimers()
+    try {
+      const { result } = renderHook(() => useVoiceSession(options))
+      await act(async () => {
+        await result.current.startTurn()
+      })
+      // A command started with no leading pause: varied speech frames from the
+      // first one must not become the "noise floor" and cut the speech short.
+      for (const rms of [0.05, 0.09, 0.06, 0.1, 0.055, 0.085, 0.07, 0.095, 0.06, 0.08]) {
+        act(() => h.state.level(rms))
+        vi.advanceTimersByTime(100)
+      }
+      expect(result.current.status).toBe('listening')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('does not let the far-field noise floor alone open a turn', async () => {
     vi.useFakeTimers()
     try {
