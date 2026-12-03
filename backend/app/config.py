@@ -443,7 +443,7 @@ class Settings(BaseSettings):
         ),
     )
     azure_voice_live_api_version: str = "2026-07-15"
-    azure_voice_live_model: str = "gpt-realtime"
+    azure_voice_live_model: str = "gpt-realtime-2.1"
     # An Azure *standard* neural voice (not an HD/Dragon voice). `en-GB-SoniaNeural`
     # is Azure's flagship British English female voice (the default en-GB voice,
     # style-capable). Swap for an en-AU / en-US name to change the accent.
