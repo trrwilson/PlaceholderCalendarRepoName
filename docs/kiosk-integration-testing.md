@@ -62,5 +62,4 @@ move, not the secrets.
 
 | Branch / PR | Credential | What changed | Migrate to main |
 |---|---|---|---|
-
-None open.
+| `feature/speaker-id-prototype` | `backend/.msal_token_cache.json` | Branch runs on its own copy (taken 2026-12-03 12:38; main's backed up outside the repo). Copy back only if a sign-in happened during the test. | On merge |
