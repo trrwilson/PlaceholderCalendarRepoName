@@ -77,7 +77,11 @@ button.header-period-picker:hover, button.header-period-picker[aria-expanded='tr
 .notes-fab:hover, .notes-fab:active { background: color-mix(in srgb, var(--ink) 92%, transparent); }
 .sticky-note { --note-bg: var(--gold); position: absolute; width: 37%; aspect-ratio: .92; transform: translate(-50%, -50%) rotate(-1.5deg); display: grid; place-items: center; padding: 6%; border-radius: 4px 4px 0 4px; background: var(--note-bg); box-shadow: 0 10px 22px #26383333, 0 2px 0 #00000014; color: #4a3c14; font-family: 'Patrick Hand', cursive, sans-serif; text-align: center; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: box-shadow .15s ease; }
 .sticky-note:active { cursor: grabbing; }
-.sticky-note p { margin: 0; overflow: hidden; line-height: 1.25; word-break: break-word; }
+/* Patrick Hand's content area (ascent 1.04em + descent 0.31em) is taller than
+   the 1.25 line box, so a plain `overflow: hidden` cut the last line's
+   descenders (g, y, p). `clip` + a clip margin lets ink hang past the box
+   without changing layout or spacing; overlong text is still cut off. */
+.sticky-note p { margin: 0; overflow: clip; overflow-clip-margin: .15em; line-height: 1.25; word-break: break-word; }
 .sticky-note-private { --note-bg: #cfd3ca; color: #50574f; }
 /* A folded/curled lower-right corner. `::before` is a soft blurred shadow the
    lifted paper casts back onto the note; `::after` is the fold itself, a

@@ -348,6 +348,29 @@ it.
 
 ---
 
+## Sticky notes
+
+Voice can post a note on the Home **Notes** board in one breath — no dialog, no
+mic button.
+
+### "Add a note that says <words>"
+
+**Say:** "Mission Control, add a note that says love you." · "Post a note:
+dentist moved to Thursday." · "Leave a note for Sam, back by six."
+
+**Does:** Posts a sticky note with just the words (not the command around them)
+near the middle of the board, switches to **Home** so you can see it, and
+confirms briefly. Like typed-by-voice notes from the **+** button, the text is
+written SMS-style — no full stop on the end — while numbers, capitals and commas
+stay ("Back by 6", "Score was 1.5").
+
+**Limits:** Voice can only *add* notes. To fix, move or delete one, hold it or
+drag it on the screen. The words come from the assistant's own transcription,
+which can differ a little from the **+** button's dictation; a full board (30
+notes) is refused. Not yet understood by the Local / Hybrid provider.
+
+---
+
 ## Privacy mode
 
 Privacy mode redacts the *what* of the schedule and the grocery list — titles,
@@ -381,8 +404,8 @@ declined** — including schedule questions, so nothing sensitive is read aloud.
 ## What voice cannot do
 
 - **No calendar changes.** It cannot add, move, edit, or delete an event. Ask it
-  to and it will say it can't yet. (The kitchen timer and the grocery list are
-  the two exceptions; it can also turn *on* privacy mode.)
+  to and it will say it can't yet. (The kitchen timer, the grocery list and new
+  sticky notes are the exceptions; it can also turn *on* privacy mode.)
 - **No account or settings changes** — sign-in, calendar colours, week start,
   people filters, wake word, etc. are all touch-only. (Night mode is the one
   display setting voice can toggle.)

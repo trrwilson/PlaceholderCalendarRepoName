@@ -22,8 +22,11 @@ Two things must move with any change here:
 ## What voice is
 
 Tap-to-talk. It answers schedule questions and moves the display; it **cannot change
-the calendar.** Two narrow write exceptions, both local appliance state with no
-external side effect: the kitchen timer and the grocery list. Spoken replies are
+the calendar.** Narrow write exceptions, all local appliance state with no
+external side effect: the kitchen timer, the grocery list, and adding (never
+editing or deleting) a sticky note. `add_note` keeps the turn's audio
+(`frontend/src/voice/turnAudio.ts`) so the dictation can be re-transcribed by a
+second recogniser if the model's rendition proves unreliable. Spoken replies are
 one-sentence confirmations — the display carries the answer, the overlay is transient,
 not a chat panel.
 
