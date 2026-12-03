@@ -124,8 +124,11 @@ value, not a measurement — treat it as missing.
 **The gate** (`backend/app/voice/wake_gate.py`, `POST /api/voice/wake/verdict`,
 `MISSION_CONTROL_WAKE_GATE_*`; frontend `useVoiceSession.ts` `handleWake`):
 
-1. `reject` if the usable direction is in the speaker sector (300–360°) — the
-   self-trigger guard. A barge-in fire silences the reply *before* asking, so the
+1. `reject` if the kiosk is speaking **and** the usable direction is in the speaker
+   sector (300–360°) — the self-trigger guard. Applied at all times at first, it
+   rejected three real attempts within minutes (18:42–18:43): a person close to the
+   screen reads 328–346°, the same as the speakers, so it now applies only during
+   playback, the only time a self-trigger can happen. A barge-in fire silences the reply *before* asking, so the
    kiosk's own audio is limited to the pre-roll, and is then judged like any other
    fire (`kiosk_speaking` is traced only). Whether direction alone is enough
    against self-triggers is under live test; a blanket reject while speaking was

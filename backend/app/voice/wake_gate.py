@@ -6,10 +6,12 @@ fires it asks ``POST /api/voice/wake/verdict`` before opening a turn; the
 answer comes from the XVF3800 telemetry already buffered for the clip
 (``app/voice/xvf_telemetry.py``):
 
-- ``reject`` — the sound came from the kiosk speakers' direction (its own
-  reply re-triggering it). A barge-in fire is judged the same way: the kiosk
+- ``reject`` — the kiosk was speaking and the sound came from its speakers'
+  direction (its own reply re-triggering it). Only while speaking: a person
+  standing close to the screen reads from that same direction, and three real
+  attempts were rejected when this applied at all times (2026-12-02). The kiosk
   silences its reply the moment the detector fires, before asking, so its own
-  audio is limited to the pre-roll (``kiosk_speaking`` is only traced).
+  audio is limited to the pre-roll.
 - ``accept`` — the array's AGC came down (a near, deliberate talker) and the
   beams heard enough speech energy.
 - ``hold`` — otherwise: the turn opens, but its reply is released only if the
@@ -61,8 +63,12 @@ def decide(
     if not xvf or not xvf.get("n"):
         return "accept", ["no-telemetry"]
     doa = usable_direction(xvf)
-    if doa is not None and in_sector(
-        doa, settings.wake_gate_speaker_sector_start, settings.wake_gate_speaker_sector_end
+    if (
+        kiosk_speaking
+        and doa is not None
+        and in_sector(
+            doa, settings.wake_gate_speaker_sector_start, settings.wake_gate_speaker_sector_end
+        )
     ):
         return "reject", [f"speaker-sector:{round(doa)}"]
     reasons = []

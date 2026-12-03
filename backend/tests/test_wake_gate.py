@@ -50,6 +50,13 @@ AUDIOBOOK_FIRED = [
     ("17:37:53", 18.1, 1.1e6),  # turned privacy mode on
 ]
 SELF_TRIGGERS = [("16:46:37", 4.3, 14.6e6, 319), ("17:00:57", 5.2, 12.5e6, 342)]
+# Real attempts close to the screen, kiosk silent, read from the speakers' side and
+# were wrongly rejected while the sector rule applied at all times (18:42-18:43).
+REAL_FROM_SPEAKER_SIDE = [
+    ("18:42:47", 7.0, 13.1e6, 346),
+    ("18:43:40", 7.6, 5.2e6, 331),
+    ("18:43:44", 9.1, 10.8e6, 328),
+]
 
 
 @pytest.mark.parametrize(("when", "agc", "energy", "doa"), REAL)
@@ -64,9 +71,14 @@ def test_audiobook_fires_are_held_for_a_keyword(when, agc, energy):
 
 @pytest.mark.parametrize(("when", "agc", "energy", "doa"), SELF_TRIGGERS)
 def test_self_triggers_are_rejected_by_direction_alone(when, agc, energy, doa):
-    decision, reasons = decide(_on(), _xvf(agc, energy, doa), kiosk_speaking=False)
+    decision, reasons = decide(_on(), _xvf(agc, energy, doa), kiosk_speaking=True)
     assert decision == "reject"
     assert reasons[0].startswith("speaker-sector")
+
+
+@pytest.mark.parametrize(("when", "agc", "energy", "doa"), REAL_FROM_SPEAKER_SIDE)
+def test_speaker_side_is_not_rejected_while_the_kiosk_is_silent(when, agc, energy, doa):
+    assert decide(_on(), _xvf(agc, energy, doa), kiosk_speaking=False)[0] == "accept"
 
 
 def test_barge_in_is_judged_on_telemetry_not_rejected_outright():

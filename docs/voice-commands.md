@@ -42,8 +42,8 @@ in `docs/voice-support-plan.md`.
   browser's echo cancelling (relying on the array instead), so turn it off if the
   assistant's own voice starts setting it off. With the interim wake gate on
   (`MISSION_CONTROL_WAKE_GATE_ENABLED`) the reply is still silenced at once, but a
-  new turn opens only if the gate accepts the wake (one from the speakers'
-  direction is ignored), and a wake whose room telemetry looks like background
+  new turn opens only if the gate accepts the wake (during a reply, one from the
+  speakers' direction is ignored), and a wake whose room telemetry looks like background
   speech is answered only if the request starts with "Mission Control".
 - **Wake sensitivity (openWakeWord):** Settings → Voice, under "Interrupt replies",
   a slider from 0.40 to 0.90 sets how sure the detector must be. Lower catches more
