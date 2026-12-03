@@ -3,7 +3,9 @@
 Reads the wake clip directory (``wake_candidate_capture_dir``, default
 ``wake-captures/``) and the voice-turn capture directory
 (``voice_debug_capture_dir``, default ``voice-captures/``), joins each clip to
-the turn it opened by ``wake_candidate_id``, and writes one CSV row per clip:
+the turn it opened by ``wake_candidate_id`` (or, for clips from before ids,
+by the ``backfill.session_file`` ``scripts/wake_backfill.py`` wrote), and writes
+one CSV row per clip:
 
     python -m scripts.wake_triage [--wake-dir wake-captures]
         [--session-dir voice-captures] [--out wake-triage.csv]
@@ -60,10 +62,12 @@ def _clip_name(stem: str) -> tuple[float, bool, str]:
 
 
 def load_sessions(session_dir: Path) -> dict[str, tuple[Path, dict[str, Any]]]:
-    """Turn captures keyed by the wake candidate id that opened them."""
+    """Turn captures keyed by the wake candidate id that opened them, and by
+    their sidecar file name (the key a backfilled clip carries)."""
     out: dict[str, tuple[Path, dict[str, Any]]] = {}
     for path in sorted(session_dir.glob("*.json")) if session_dir.is_dir() else []:
         meta = _json(path)
+        out[path.name] = (path.with_suffix(".wav"), meta)
         cid = meta.get("wake_candidate_id")
         if cid:
             out[cid] = (path.with_suffix(".wav"), meta)
@@ -99,7 +103,8 @@ def triage(wake_dir: Path, session_dir: Path) -> list[dict[str, Any]]:
         label = side.get("label") or {}
         xvf = side.get("xvf") or {}
         model = (side.get("provenance") or {}).get("model") or {}
-        session_wav, meta = sessions.get(cid, (None, {})) if cid else (None, {})
+        key = cid or (side.get("backfill") or {}).get("session_file") or ""
+        session_wav, meta = sessions.get(key, (None, {})) if key else (None, {})
         rows.append(
             {
                 "wav": str(wav),

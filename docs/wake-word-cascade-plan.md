@@ -129,6 +129,17 @@ privacy mode is on (`app/voice/wake_candidates.py`, `app/voice/wake_labels.py`).
   --session-dir voice-captures --out wake-triage.csv`. One row per clip (gate, labels,
   linked transcript/outcome, DOA, model hash), high-score `likely_false` first, then
   `probable_miss`, then conflicting labels. Read-only; old clips load with empty columns.
+- **Backfill** (clips from before candidate ids): `python -m scripts.wake_backfill
+  --wake-dir wake-captures --session-dir voice-captures --trace voice-trace.log` writes
+  a JSON report of what it would change; `--apply` edits sidecars only (never WAVs,
+  never deletes), and a second run is a no-op. It links each `fired` clip to the
+  earliest unused `via_wake` session 0–8 s later (local clip name vs UTC
+  `started_at`), stored as `backfill.session_file`, which triage joins on. It recovers
+  `gate` from `wake: verdict` trace lines and provider + threshold from
+  `wake: candidate` lines (each within 2 s, matching score), and labels with the same
+  `auto_label()` rules, marked `"source": "backfill"`. The model hash is stamped only
+  when the model file predates the clip. Candidate threshold, gate config and
+  per-frame score curves are not recoverable.
 
 ## Interim gate (2026-12-02, live)
 
