@@ -78,6 +78,10 @@ Voice is off unless the kiosk build enables it (`MISSION_CONTROL_VOICE_ENABLED`)
 a provider is configured, and the request comes from the local network. When
 it is off the Ask button reads "Voice off".
 
+It answers once. When the answer also moves the display (switching view,
+opening an event), it does not repeat or confirm the answer after the screen
+changes.
+
 ### Cloud vs. Local / Hybrid
 
 Settings → "Voice provider" picks who handles a turn. The cloud contestants

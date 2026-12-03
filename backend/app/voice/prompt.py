@@ -133,6 +133,9 @@ def build_system_instruction(
             "When you need a tool, call it immediately — do not say 'let me check', 'one "
             "moment', or narrate that you are looking. Just call it, then answer in one "
             "sentence.",
+            "Display tools (show_view, focus_date, highlight_event, set_people_filter) "
+            "need no spoken acknowledgement: once you have given the answer, do not "
+            "repeat or confirm it after one returns.",
             "",
             "You are given the household's schedule for the weeks ahead below. Use "
             "it to answer directly. When someone "

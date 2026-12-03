@@ -247,9 +247,22 @@ class _RelayTurn:
     #: the user's input audio this turn (PCM16 24 kHz), kept only while speaker
     #: ID is on, capped at ``_SPEAKER_AUDIO_MAX_BYTES``.
     audio: bytearray | None = None
+    #: tools called in the in-flight response, and whether it produced speech
+    #: (audio or an assistant transcript) — a display-only round that already
+    #: spoke needs no second, restating response.
+    tool_names: set[str] = field(default_factory=set)
+    spoke: bool = False
+    #: diagnostics: ``response.create``s we sent that no ``response.created`` has
+    #: matched yet, and whether each live response id was one we asked for.
+    requests_pending: int = 0
+    requested: dict[str, bool] = field(default_factory=dict)
 
     def follow_up_ready(self) -> bool:
         return self.made_calls and self.response_done and not self.awaiting
+
+    def display_only_spoken(self) -> bool:
+        """The round only moved the display, and the model already answered aloud."""
+        return self.spoke and bool(self.tool_names) and self.tool_names <= DISPLAY_ONLY_TOOLS
 
     def clear_round(self) -> None:
         self.awaiting.clear()
@@ -257,11 +270,19 @@ class _RelayTurn:
         self.response_done = False
         self.calls = 0
         self.cancelled = False
+        self.tool_names.clear()
+        self.spoke = False
 
 
 #: A single response calling more tools than this is looping (seen live: 25x
 #: get_events). Cancel it and ask for a plain answer with what we have.
 _MAX_TOOL_CALLS_PER_RESPONSE = 8
+
+#: Tools that only move the display and return no new information. A round of
+#: only these, after the model already spoke its answer, ends the turn instead
+#: of asking for a follow-up response (which restated the answer — doubled
+#: replies, 10 of 15 in the 2026-12-03 captures). See ``app/voice/tools.py``.
+DISPLAY_ONLY_TOOLS = frozenset({"show_view", "focus_date", "highlight_event", "set_people_filter"})
 
 #: Speaker ID: input sample rate, the most recent audio kept (~12 s), and how long
 #: the answer may wait on the guess before going out without a note.
@@ -297,9 +318,14 @@ def translate_upstream(event: dict, turn: _RelayTurn | None = None) -> list[dict
         # sends `activity-end` itself, which commits the buffer and asks for the
         # reply. In `provider` mode the reply is already on its way.
         return [{"type": "speech-stopped"}]
+    if kind == "response.created":
+        turn.spoke = False
+        return []
     if kind in ("response.output_audio.delta", "response.audio.delta"):
+        turn.spoke = True
         return [{"type": "audio", "data": event.get("delta", "")}]
     if kind in ("response.output_audio_transcript.delta", "response.audio_transcript.delta"):
+        turn.spoke = True
         return [{"type": "assistant-transcript", "text": event.get("delta", "")}]
     if kind == "response.function_call_arguments.done":
         try:
@@ -310,6 +336,7 @@ def translate_upstream(event: dict, turn: _RelayTurn | None = None) -> list[dict
         turn.made_calls = True
         turn.calls += 1
         turn.awaiting.add(call_id)
+        turn.tool_names.add(event.get("name", ""))
         return [{"type": "tool-call", "id": call_id, "name": event.get("name", ""), "args": args}]
     if kind == "response.done":
         if turn.made_calls:
@@ -370,13 +397,50 @@ def translate_client(event: dict, *, turn: _RelayTurn | None = None) -> list[dic
     return []
 
 
-async def _maybe_request_answer(upstream, turn: _RelayTurn) -> None:
-    """Send the one follow-up `response.create` once a tool-call round is fully
-    resolved — the response that made the calls is done *and* every output is in.
-    Idempotent: ``clear_round`` makes a second call a no-op."""
-    if turn.follow_up_ready():
-        await upstream.send(json.dumps({"type": "response.create"}))
+async def _maybe_request_answer(upstream, turn: _RelayTurn, client=None) -> None:
+    """Once a tool-call round is fully resolved — the response that made the
+    calls is done *and* every output is in — either send the one follow-up
+    `response.create`, or, for a display-only round the model already spoke
+    through, end the turn without one. Idempotent: ``clear_round`` makes a
+    second call a no-op."""
+    if not turn.follow_up_ready():
+        return
+    if turn.display_only_spoken():
+        note(f"voice relay: display-only round ({','.join(sorted(turn.tool_names))}); no follow-up")
         turn.clear_round()
+        if client is not None:
+            for event in ({"type": "generation-complete"}, {"type": "turn-complete"}):
+                await _safe_send_json(client, event)
+        return
+    await _send_response_create(upstream, turn)
+    turn.clear_round()
+
+
+async def _send_response_create(upstream, turn: _RelayTurn) -> None:
+    turn.requests_pending += 1
+    await upstream.send(json.dumps({"type": "response.create"}))
+
+
+def _note_response(event: dict, turn: _RelayTurn) -> None:
+    """One trace line per response lifecycle event: did *we* ask for it?
+
+    Diagnoses doubled replies with no tool call (a provider VAD answering in
+    ``hybrid`` despite ``create_response: false``, then our own trigger)."""
+    kind = event.get("type")
+    response = event.get("response") if isinstance(event.get("response"), dict) else {}
+    rid = response.get("id") or "?"
+    if kind == "response.created":
+        asked = turn.requests_pending > 0
+        turn.requests_pending = max(0, turn.requests_pending - 1)
+        turn.requested[rid] = asked
+        note(f"voice relay: response.created id={rid} requested={'yes' if asked else 'NO'}")
+    elif kind == "response.done":
+        asked = turn.requested.pop(rid, None)
+        flag = "?" if asked is None else ("yes" if asked else "NO")
+        note(
+            f"voice relay: response.done id={rid} status={response.get('status', '?')} "
+            f"requested={flag}"
+        )
 
 
 async def _maybe_break_tool_loop(upstream, turn: _RelayTurn) -> None:
@@ -420,8 +484,10 @@ async def _pump_client_to_upstream(
         if turn.audio is not None:
             outgoing_frames = await _with_speaker_note(frame, outgoing_frames, turn, speaker)
         for outgoing in outgoing_frames:
+            if outgoing.get("type") == "response.create":
+                turn.requests_pending += 1
             await upstream.send(json.dumps(outgoing))
-        await _maybe_request_answer(upstream, turn)
+        await _maybe_request_answer(upstream, turn, client)
 
 
 async def _with_speaker_note(
@@ -481,6 +547,8 @@ async def _pump_upstream_to_client(
         kind = event.get("type")
         if kind == "session.updated":
             ready.set()
+        if kind in ("response.created", "response.done"):
+            _note_response(event, turn)
         if kind == "error":
             note(f"voice relay: upstream error {json.dumps(event.get('error', event))}")
         elif kind == "conversation.item.input_audio_transcription.failed":
@@ -492,7 +560,7 @@ async def _pump_upstream_to_client(
         for outgoing in translate_upstream(event, turn):
             await _safe_send_json(client, outgoing)
         await _maybe_break_tool_loop(upstream, turn)
-        await _maybe_request_answer(upstream, turn)
+        await _maybe_request_answer(upstream, turn, client)
 
 
 def _speaker_identifier(config: UpstreamConfig):
