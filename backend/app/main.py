@@ -73,7 +73,7 @@ async def lifespan(_app: FastAPI):
     if get_settings().wake_xvf_telemetry:
         from app.voice.xvf_telemetry import start_xvf_telemetry
 
-        start_xvf_telemetry()
+        start_xvf_telemetry(get_settings().wake_xvf_beam_log_s)
     try:
         yield
     finally:

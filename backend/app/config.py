@@ -617,6 +617,9 @@ class Settings(BaseSettings):
     # JSON sidecar beside any captured clip), so direction can be evaluated as
     # a wake signal. Log only; needs ``pip install -e '.[xvf]'``; fails open.
     wake_xvf_telemetry: bool = False
+    # With that telemetry on, also trace a ``wake: xvf beams`` summary of every
+    # this many seconds of polls (focused-beam lock duration). 0 = off.
+    wake_xvf_beam_log_s: float = 30.0
     # Interim wake gate (app/voice/wake_gate.py): each wake fire asks for an
     # accept / hold / reject verdict from that telemetry before opening a turn.
     # Accept needs AGC min <= agc_max and peak beam speech energy >= energy_min;
