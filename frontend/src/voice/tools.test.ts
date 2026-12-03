@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { dispatchToolCall, type ToolContext } from './tools'
+import { dispatchToolCall, recentVoiceNotes, type ToolContext } from './tools'
 
 const iso = (h: number) => {
   const d = new Date(2026, 8, 11, h, 0, 0)
@@ -379,6 +379,45 @@ describe('voice tool dispatch', () => {
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 423 }))
       const result = await dispatchToolCall('set_night_mode', { on: false }, context())
       expect(result.ok).toBe(false)
+    })
+  })
+
+  describe('notes', () => {
+    it('add_note posts SMS-style text, keeps the turn audio, and shows Home', async () => {
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ id: 'n1', text: 'Love you' }),
+      })
+      vi.stubGlobal('fetch', fetchMock)
+      const changed = vi.fn()
+      window.addEventListener('mission-control:notes-changed', changed)
+      const clip = { sampleRate: 16000, samples: new Int16Array(4), prerollSamples: 2, chunkOffsets: [0, 2] }
+      const ctx = context({}, { userTranscript: 'Mission Control, add a note that says love you.', turnAudio: () => clip })
+      const result = await dispatchToolCall('add_note', { text: 'Love you.' }, ctx)
+      window.removeEventListener('mission-control:notes-changed', changed)
+
+      const [url, init] = fetchMock.mock.calls[0]
+      expect(String(url)).toBe('http://api.test/api/notes')
+      expect(init).toMatchObject({ method: 'POST' })
+      expect(JSON.parse(init.body).text).toBe('Love you')
+      expect(result).toEqual({ ok: true, added: 'Love you' })
+      expect(changed).toHaveBeenCalled()
+      expect(ctx.actions.showView).toHaveBeenCalledWith('home', null)
+      expect(recentVoiceNotes[recentVoiceNotes.length - 1]).toMatchObject({ noteId: 'n1', modelText: 'Love you.', audio: clip })
+    })
+
+    it('refuses an empty note without calling the API', async () => {
+      const fetchMock = vi.fn()
+      vi.stubGlobal('fetch', fetchMock)
+      const result = await dispatchToolCall('add_note', { text: '  ' }, context())
+      expect(result.ok).toBe(false)
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    it('says so when the board is full', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 409 }))
+      const result = await dispatchToolCall('add_note', { text: 'hi' }, context())
+      expect(result).toEqual({ ok: false, error: 'The notes board is full.' })
     })
   })
 })

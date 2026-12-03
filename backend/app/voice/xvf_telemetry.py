@@ -13,6 +13,7 @@ use endpoint 0, not the audio interface).
 
 from __future__ import annotations
 
+import json
 import math
 import struct
 import threading
@@ -211,9 +212,16 @@ def sample_series(samples: list[Sample], end: float) -> list[dict[str, Any]]:
 class XvfTelemetry:
     """Background poller with a short history of samples."""
 
-    def __init__(self, reader_factory=_UsbReader, interval_s: float = 0.1) -> None:
+    def __init__(
+        self, reader_factory=_UsbReader, interval_s: float = 0.1, log_every_s: float = 0.0
+    ) -> None:
         self._reader_factory = reader_factory
         self._interval = interval_s
+        # Running beam log: a summary of every ``log_every_s`` of samples, so how
+        # long a focused beam stays locked on a direction can be judged over
+        # minutes, not just the few seconds around a candidate. 0 = off.
+        self._log_every = log_every_s
+        self._pending: list[Sample] = []
         self._samples: deque[Sample] = deque(maxlen=int(_HISTORY_S / interval_s) + 8)
         self._lock = threading.Lock()
         self._stop = threading.Event()
@@ -242,6 +250,7 @@ class XvfTelemetry:
                 sample = read_sample(reader, started)
                 with self._lock:
                     self._samples.append(sample)
+                self._log_beams(sample)
                 if failed:
                     note("wake: xvf telemetry recovered")
                     failed = ""
@@ -254,14 +263,22 @@ class XvfTelemetry:
                 continue
             self._stop.wait(max(self._interval - (time.monotonic() - started), 0.0))
 
+    def _log_beams(self, sample: Sample) -> None:
+        if self._log_every <= 0:
+            return
+        self._pending.append(sample)
+        if sample.at - self._pending[0].at >= self._log_every:
+            note(f"wake: xvf beams {json.dumps(summarize(self._pending), separators=(',', ':'))}")
+            self._pending = []
+
 
 _telemetry: XvfTelemetry | None = None
 
 
-def start_xvf_telemetry() -> None:
+def start_xvf_telemetry(log_every_s: float = 0.0) -> None:
     global _telemetry
     if _telemetry is None:
-        _telemetry = XvfTelemetry()
+        _telemetry = XvfTelemetry(log_every_s=log_every_s)
         _telemetry.start()
 
 

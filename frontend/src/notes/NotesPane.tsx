@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, RefObject } from 'react'
 
 import { useSuppressVoice } from '../voice/suppression'
+import { casualNoteText } from './casualText'
 import { useNoteDictation } from './useNoteDictation'
 import { useNotes } from './useNotes'
 import type { Note } from './types'
@@ -195,14 +196,14 @@ function NoteModal({ apiBaseUrl, title, initialText = '', onCancel, onSave, onDe
 
   const startRecording = useCallback(async () => {
     const transcript = await dictation.record()
-    if (transcript) setText(transcript)
+    if (transcript) setText(casualNoteText(transcript))
   }, [dictation])
 
   // A responsive live transcript for providers that report interim results
   // (azure) — replaced by the authoritative final text once `record()`
   // resolves above. A no-op for gemini/local, which never set `partialText`.
   useEffect(() => {
-    if (dictation.partialText) setText(dictation.partialText)
+    if (dictation.partialText) setText(casualNoteText(dictation.partialText))
   }, [dictation.partialText])
 
   return (

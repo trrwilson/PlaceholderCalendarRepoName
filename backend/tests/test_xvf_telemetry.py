@@ -129,3 +129,23 @@ def test_sample_series_is_timed_relative_to_the_candidate():
     assert row["speaker_deg"] is None
     assert row["beam_deg"][0] == 90.0
     assert row["speech"] is False
+
+
+def test_running_beam_log_summarizes_each_period(monkeypatch: pytest.MonkeyPatch):
+    lines: list[str] = []
+    monkeypatch.setattr(xvf_telemetry, "note", lines.append)
+    poller = XvfTelemetry(reader_factory=_FakeReader, log_every_s=1.0)
+    for i in range(25):  # 0.0 .. 2.4 s at 10 Hz
+        poller._log_beams(_sample(i / 10, 108.0))
+    assert len(lines) == 2
+    assert lines[0].startswith("wake: xvf beams {")
+    assert '"focused1_deg":108' in lines[0] and '"n":11' in lines[0]
+
+
+def test_running_beam_log_off_by_default(monkeypatch: pytest.MonkeyPatch):
+    lines: list[str] = []
+    monkeypatch.setattr(xvf_telemetry, "note", lines.append)
+    poller = XvfTelemetry(reader_factory=_FakeReader)
+    for i in range(50):
+        poller._log_beams(_sample(i / 10, 108.0))
+    assert lines == []

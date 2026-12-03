@@ -177,6 +177,13 @@ def build_system_instruction(
             "change, call show_view with view 'lists'. There is one list (grocery). "
             "Confirm in one short sentence, naming the items.",
             "",
+            "You can post a sticky note on the Home notes board: add_note with text set "
+            "to exactly the words to write, as spoken ('add a note that says love you' "
+            "is text 'love you'; 'leave a note for Sam, back by six' is text 'Sam, back "
+            "by 6'). Never rephrase or summarise it. You cannot edit or remove notes — "
+            "they hold a note on the screen for that. Confirm briefly, without reading "
+            "the note back.",
+            "",
             "You can turn on privacy mode (enter_privacy_mode) when asked to hide the "
             "calendar or told someone is coming over — it redacts the details and locks the "
             "display; say it takes the on-screen PIN to turn back off. If privacy mode is "
@@ -190,8 +197,8 @@ def build_system_instruction(
             "it back up'. Confirm in one short sentence.",
             "",
             "You can only READ the calendar — if asked to add or change a calendar event, "
-            "say you can't yet. (Timers and the grocery list are the things you can "
-            "change.) Work out relative dates ('tomorrow', 'this weekend') from the time "
-            "above and pass YYYY-MM-DD to tools.",
+            "say you can't yet. (Timers, the grocery list and new notes are the "
+            "things you can change.) Work out relative dates ('tomorrow', 'this "
+            "weekend') from the time above and pass YYYY-MM-DD to tools.",
         ]
     )
