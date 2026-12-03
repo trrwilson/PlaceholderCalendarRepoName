@@ -14,6 +14,7 @@ import {
 import { postVoiceDiagnostic, requestWakeVerdict } from './diagnostics'
 import { isStopCommand } from './stopCommand'
 import { dispatchToolCall } from './tools'
+import { TurnAudio } from './turnAudio'
 import type {
   DashboardActions,
   VoiceError,
@@ -344,6 +345,9 @@ export function useVoiceSession({
   // `final` is the settled text; `interim` is a low-latency preview shown only
   // until settled text starts arriving.
   const finalUserRef = useRef('')
+  // This turn's outgoing audio, for a tool that needs a second transcription
+  // pass (`add_note`). Reset when the next turn starts streaming.
+  const turnAudioRef = useRef(new TurnAudio())
   const interimUserRef = useRef('')
   // Client-side end-of-speech state (see constants above).
   const spokeRef = useRef(false)
@@ -621,6 +625,7 @@ export function useVoiceSession({
             apiBaseUrl,
             privacyLocked: privacyLockedRef.current,
             userTranscript: finalUserRef.current || undefined,
+            turnAudio: () => turnAudioRef.current.clip(),
           })
             .then((result) => {
               armWatchdog()
@@ -1100,6 +1105,7 @@ export function useVoiceSession({
       // below and then every live-mic chunk) for `window.__voiceDebug`.
       sinkRef.current?.setOutputSampleRate(session.outputSampleRate)
 
+      turnAudioRef.current.begin(session.inputSampleRate)
       voiceDebugRecorder.beginTurn({
         sampleRate: session.inputSampleRate,
         viaWake,
@@ -1137,6 +1143,7 @@ export function useVoiceSession({
         const preroll = wakeApiRef.current?.takeRetainedAudio(session.inputSampleRate) ?? []
         for (const chunk of preroll) {
           session.sendAudio(chunk)
+          turnAudioRef.current.append(chunk, 'preroll')
           voiceDebugRecorder.appendChunk(chunk, 'preroll')
         }
         timeline.mark('wake-preroll-flushed', { chunks: preroll.length })
@@ -1148,6 +1155,7 @@ export function useVoiceSession({
             // after `activityEnd` can leave the turn without a transcript or reply.
             if (statusRef.current === 'listening') {
               sessionRef.current?.sendAudio(chunk)
+              turnAudioRef.current.append(chunk, 'mic')
               voiceDebugRecorder.appendChunk(chunk, 'mic')
             }
           },

@@ -164,6 +164,7 @@ def test_token_minted_with_locked_constraints(
         "check_off_item",
         "clear_list",
         "get_list",
+        "add_note",
         "enter_privacy_mode",
         "request_privacy_unlock",
         "set_night_mode",

@@ -10,6 +10,15 @@ const isNote = (value: unknown): value is Note =>
   !!value && typeof value === 'object' && typeof (value as Note).id === 'string'
 const isNoteArray = (value: unknown): value is Note[] => Array.isArray(value) && value.every(isNote)
 
+// Fired when a note is created outside this hook (the voice assistant's
+// `add_note` tool posts straight to the API) so the pane re-fetches. Notes have
+// no `/api/ws` push; this is an in-page signal only.
+const NOTES_CHANGED_EVENT = 'mission-control:notes-changed'
+
+export function notifyNotesChanged(): void {
+  window.dispatchEvent(new Event(NOTES_CHANGED_EVENT))
+}
+
 export interface NotesApi {
   notes: Note[]
   create: (text: string, x?: number, y?: number) => Promise<Note | null>
@@ -39,6 +48,9 @@ export function useNotes(apiBaseUrl: string): NotesApi {
 
   useEffect(() => {
     void refresh()
+    const onChanged = () => void refresh()
+    window.addEventListener(NOTES_CHANGED_EVENT, onChanged)
+    return () => window.removeEventListener(NOTES_CHANGED_EVENT, onChanged)
   }, [refresh])
 
   const create = useCallback(

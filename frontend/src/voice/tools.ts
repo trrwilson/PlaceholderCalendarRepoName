@@ -1,7 +1,10 @@
 // Dispatches a Gemini tool call to the dashboard (UI tools) or the calendar API
 // (read-only data tools). Mirrors backend/app/voice/tools.py — keep names in sync.
 
+import { casualNoteText } from '../notes/casualText'
+import { notifyNotesChanged } from '../notes/useNotes'
 import { spokenDurationSeconds } from './spokenDuration'
+import type { TurnAudioClip } from './turnAudio'
 import type { DashboardActions, ViewMode } from './types'
 
 export interface ToolContext {
@@ -14,7 +17,28 @@ export interface ToolContext {
   /** The turn's settled user transcript, when one has arrived — `start_timer`
    *  cross-checks a spoken duration against it (see spokenDuration.ts). */
   userTranscript?: string
+  /** The audio this turn has sent so far — `add_note` keeps it for a possible
+   *  second transcription pass (see `recentVoiceNotes`). */
+  turnAudio?: () => TurnAudioClip | null
 }
+
+/**
+ * The last few notes the assistant wrote, with what produced them: the model's
+ * `text`, the provider's transcript of the person, and the turn's audio. The
+ * seam for re-running the dictation through another recogniser (the model's
+ * rendition can differ from what was said) — nothing consumes it yet beyond
+ * `window.__voiceNotes` for inspection.
+ */
+export interface VoiceNoteRecord {
+  noteId: string
+  text: string
+  modelText: string
+  userTranscript: string | null
+  audio: TurnAudioClip | null
+}
+export const recentVoiceNotes: VoiceNoteRecord[] = []
+const RECENT_VOICE_NOTES = 5
+if (typeof window !== 'undefined') (window as unknown as { __voiceNotes?: unknown }).__voiceNotes = recentVoiceNotes
 
 type ApiEvent = {
   id: string
@@ -322,6 +346,34 @@ export async function dispatchToolCall(
         remaining_minutes: Math.max(0, Math.round(remainingMs / 60_000)),
         label: timer.label ?? undefined,
       }
+    }
+    case 'add_note': {
+      const modelText = typeof args.text === 'string' ? args.text : ''
+      const text = casualNoteText(modelText)
+      if (!text) return { ok: false, error: 'nothing to write on the note' }
+      // A little spread so notes don't stack exactly, same as the touch path.
+      const jitter = () => 0.5 + (Math.random() - 0.5) * 0.15
+      const response = await fetch(`${ctx.apiBaseUrl}/api/notes`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ text, x: jitter(), y: jitter() }),
+      })
+      if (response.status === 409) return { ok: false, error: 'The notes board is full.' }
+      if (!response.ok) return { ok: false, error: `could not add the note (${response.status})` }
+      const note = (await response.json()) as { id: string; text: string }
+      recentVoiceNotes.push({
+        noteId: note.id,
+        text: note.text,
+        modelText,
+        userTranscript: ctx.userTranscript ?? null,
+        audio: ctx.turnAudio?.() ?? null,
+      })
+      while (recentVoiceNotes.length > RECENT_VOICE_NOTES) recentVoiceNotes.shift()
+      console.info('[voice] add_note', { text: note.text, model_text: modelText, transcript: ctx.userTranscript })
+      notifyNotesChanged()
+      // The notes board lives on Home — show the note that was just posted.
+      ctx.actions.showView('home', null)
+      return { ok: true, added: note.text }
     }
     case 'add_to_list': {
       const raw = Array.isArray(args.items)

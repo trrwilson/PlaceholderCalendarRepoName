@@ -300,6 +300,7 @@ async def test_azure_openai_realtime_grant_and_ticket(azure_openai_env) -> None:
         "check_off_item",
         "clear_list",
         "get_list",
+        "add_note",
         "enter_privacy_mode",
         "request_privacy_unlock",
         "set_night_mode",

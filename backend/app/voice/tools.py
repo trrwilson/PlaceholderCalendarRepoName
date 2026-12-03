@@ -15,6 +15,7 @@ are locked into every session grant, and the kiosk mirrors these names in
   through ``/api/timers``.
 * ``add_to_list`` / ``remove_from_list`` / ``check_off_item`` / ``clear_list`` /
   ``get_list`` manage the household grocery list through ``/api/lists``.
+* ``add_note`` posts a sticky note to the Home notes board through ``/api/notes``.
 * ``enter_privacy_mode`` / ``request_privacy_unlock`` turn on the houseguest
   privacy mode and summon the on-screen unlock keypad (``/api/privacy``). The
   assistant can only *enter* privacy mode and *ask* for the keypad — it can never
@@ -24,7 +25,7 @@ are locked into every session grant, and the kiosk mirrors these names in
   cannot. Inert unless the backend is colocated with the kiosk
   (``docs/display-dimming-plan.md``).
 
-The timer and list tools are the state-mutating voice tools — a narrow,
+The timer, list and note tools are the state-mutating voice tools — a narrow,
 documented exception to the read-only rule: local, single-household appliance
 state with no external side effect. **Calendar writes stay out.** While privacy
 mode is on, the kiosk refuses every tool except ``request_privacy_unlock``.
@@ -244,6 +245,24 @@ TOOL_DECLARATIONS: list[dict[str, Any]] = [
                 "list": {"type": "STRING", "description": "List name; defaults to 'grocery'."},
             },
             "required": ["items"],
+        },
+    },
+    {
+        "name": "add_note",
+        "description": (
+            "Post a sticky note on the Home notes board ('add a note that says "
+            "love you', 'post a note: dentist moved to Thursday', 'leave a note "
+            "for Sam, back by six'). text is exactly the words to write, as "
+            "spoken — not the command around it, not rephrased or summarised, "
+            "with numbers as digits. Notes can only be added; to change or "
+            "remove one, they hold it on the screen."
+        ),
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "text": {"type": "STRING", "description": "The note's words, verbatim."},
+            },
+            "required": ["text"],
         },
     },
     {

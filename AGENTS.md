@@ -45,8 +45,8 @@ appliance*, not a web app and not an Outlook/Google Calendar clone.
   configured entirely by backend env vars with no in-app account management. No
   frontend auth, no general datastore.
 - Voice (tap-to-talk) answers schedule questions and drives the display. It **cannot
-  write the calendar.** It has two narrow write exceptions — one kitchen timer and one
-  grocery list — and can turn privacy mode *on* (never off). Wake-word activation is
+  write the calendar.** Its narrow write exceptions are one kitchen timer, one
+  grocery list, and *adding* a sticky note — and it can turn privacy mode *on* (never off). Wake-word activation is
   integrated but off by default.
 - Microsoft To Do is display-only with one deliberate exception: a household member
   can tick a task complete (or reopen it) by touch. No content edits, no voice writes.
