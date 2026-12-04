@@ -413,6 +413,10 @@ export function useVoiceSession({
   /** Wake turn only: set once content speech has been gated in. A wake turn that
    *  ends with this still false never carried a command — abandon it silently. */
   const contentSpeechSeenRef = useRef(false)
+  /** Wake turn: a final transcript (not the mic level) confirmed the command.
+   *  The live mic may then carry only room tone — a one-breath command sits in
+   *  the pre-roll — so the steady-noise check must not disarm `spoke`. */
+  const transcriptConfirmedRef = useRef(false)
   const contentTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   /** Wake turn only: quietest live-mic frame seen over the first
    *  `WAKE_FLOOR_WINDOW_MS` (the room/mic noise floor the content gate is judged
@@ -612,6 +616,7 @@ export function useVoiceSession({
             event.final &&
             withoutWakePhrase(event.text).length > 0
           ) {
+            transcriptConfirmedRef.current = true
             clearContentGate()
           }
           if (event.final) {
@@ -942,7 +947,11 @@ export function useVoiceSession({
         // If nothing yet rose above this steady level, what armed `spoke` was the
         // room itself (a loud floor clears the absolute gate before it can be
         // measured) — disarm it, or the turn would end before anyone spoke.
-        if (spokeRef.current && speechLevelRef.current <= low * STEADY_NOISE_RATIO) {
+        if (
+          spokeRef.current &&
+          !transcriptConfirmedRef.current &&
+          speechLevelRef.current <= low * STEADY_NOISE_RATIO
+        ) {
           spokeRef.current = false
           aboveGateRunRef.current = 0
         }
@@ -1088,6 +1097,7 @@ export function useVoiceSession({
     setActivationStyle(viaWake ? 'wake' : 'ptt')
     awaitingContentRef.current = viaWake
     contentSpeechSeenRef.current = !viaWake
+    transcriptConfirmedRef.current = false
     // After `teardown()` (which clears any hold): a wake turn's reply waits for a command.
     holdReplyRef.current = viaWake
     keywordRequiredRef.current = viaWake && opts?.requireKeyword === true
