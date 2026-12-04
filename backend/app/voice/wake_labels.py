@@ -13,8 +13,14 @@ The rules live in :func:`auto_label` (pure; ``tests/test_wake_labels.py``):
 - ``likely_false`` — the wake turn was abandoned with no command, its user
   transcript is empty, or it was stopped ("never mind", a Stop tap that ended
   an empty turn) before or within ~2 s of the reply starting.
-- ``likely_true`` — outcome ``ok`` and the transcript, minus the wake phrase,
-  has at least two words (a request, not just the keyword). No LLM.
+- ``likely_true`` — outcome ``ok``, the transcript names the wake phrase, and
+  minus it has at least two words (a request, not just the keyword). No LLM.
+  A request with no wake phrase in the transcript (``no-wake-phrase``; a
+  garbled "<word> control" near the start still counts), or a
+  clip that fired within ``MARGINAL_SCORE`` of its threshold
+  (``marginal-score``), is ``unknown`` instead: an answered request is not
+  proof the keyword was said, and near-threshold clips are the ones a retrain
+  is most sensitive to, so a person listens first (``scripts/wake_triage.py``).
 - ``probable_miss`` — a candidate that did not open a turn (below threshold, or
   fired and gate-rejected) followed within 10 s by a push-to-talk turn or a
   ``likely_true`` wake turn: the person was probably trying.
@@ -40,6 +46,10 @@ AutoLabel = str  # "likely_true" | "likely_false" | "probable_miss" | "unknown"
 
 STOP_AFTER_REPLY_S = 2.0
 MISS_FOLLOW_UP_S = 10.0
+MARGINAL_SCORE = 0.10
+# Speech-to-text often garbles the keyword ("Edition control", "Motion
+# control"); "control" among the first few words still counts as saying it.
+_WAKE_ISH = re.compile(r"^\W*(?:[\w']+\W+){0,3}control", re.IGNORECASE)
 _WAKE_PHRASE = re.compile(r"\b(?:hey\s+)?mission\s+control\b", re.IGNORECASE)
 
 # Sidecar read-modify-writes come from several request threads (candidate,
@@ -57,13 +67,16 @@ def auto_label(
     opened_turn: bool,
     session: dict[str, Any] | None = None,
     follow_up_s: float | None = None,
+    score: float | None = None,
+    threshold: float | None = None,
 ) -> tuple[AutoLabel, list[str]]:
     """Weak label for one wake clip.
 
     ``opened_turn``: the clip fired and the gate let it through. ``session``: the
     linked turn's capture metadata (``VoiceDebugCapture`` fields), when known.
     ``follow_up_s``: seconds from this clip to the next push-to-talk or
-    successful wake turn, when there was one.
+    successful wake turn, when there was one. ``score``/``threshold``: the
+    clip's peak and the threshold it fired against, when known.
     """
     if session is not None:
         user = (session.get("transcript") or {}).get("user", "")
@@ -81,7 +94,12 @@ def auto_label(
         if signals:
             return "likely_false", signals
         if outcome == "ok" and len(words) >= 2:
-            return "likely_true", ["ok-with-request"]
+            doubts = []
+            if not (_WAKE_PHRASE.search(user) or _WAKE_ISH.search(user)):
+                doubts.append("no-wake-phrase")
+            if score is not None and threshold is not None and score < threshold + MARGINAL_SCORE:
+                doubts.append("marginal-score")
+            return ("unknown" if doubts else "likely_true"), ["ok-with-request", *doubts]
         return "unknown", [f"outcome:{outcome}"]
     if not opened_turn and follow_up_s is not None and follow_up_s <= MISS_FOLLOW_UP_S:
         return "probable_miss", [f"follow-up:{follow_up_s:.1f}s"]
@@ -118,6 +136,13 @@ def set_auto_label(path: Path, label: AutoLabel, signals: list[str]) -> bool:
     return True
 
 
+def clip_score(sidecar: dict[str, Any]) -> dict[str, float | None]:
+    """``score``/``threshold`` keyword arguments for :func:`auto_label`."""
+    scores = sidecar.get("scores") or []
+    threshold = (sidecar.get("provenance") or {}).get("threshold")
+    return {"score": max(scores) if scores else None, "threshold": threshold}
+
+
 def opened_turn(sidecar: dict[str, Any], fired: bool) -> bool:
     return fired and (sidecar.get("gate") or {}).get("decision") != "reject"
 
@@ -141,7 +166,9 @@ def label_from_session(settings: Settings, session: dict[str, Any]) -> list[Path
     successful = not session.get("via_wake")
     linked = find_sidecar(directory, session.get("wake_candidate_id") or "")
     if linked is not None:
-        label, signals = auto_label(opened_turn=True, session=session)
+        label, signals = auto_label(
+            opened_turn=True, session=session, **clip_score(read_sidecar(linked))
+        )
         successful = label == "likely_true"
         if set_auto_label(linked, label, signals):
             written.append(linked)

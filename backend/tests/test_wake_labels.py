@@ -88,9 +88,46 @@ def test_auto_label_probable_miss_and_unknown() -> None:
     assert auto_label(opened_turn=True, follow_up_s=3.0)[0] == "unknown"
     # A one-word ok turn is not evidence either way; a stop well into the reply
     # to a real request does not make it a false wake.
-    late = _session("what's on today", stop_kind="voice", stop_after_reply_s=6)
+    late = _session("Mission Control, what's on today", stop_kind="voice", stop_after_reply_s=6)
     assert auto_label(opened_turn=True, session=late)[0] == "likely_true"
     assert auto_label(opened_turn=True, session=_session("weather"))[0] == "unknown"
+
+
+def test_an_answered_request_needs_the_wake_phrase_and_a_clear_score() -> None:
+    # A real 0.70 false wake: mid-conversation speech, answered by the assistant.
+    overheard = _session("it by prescription because I hate running errands in athleisure.")
+    assert auto_label(opened_turn=True, session=overheard) == (
+        "unknown",
+        ["ok-with-request", "no-wake-phrase"],
+    )
+    garbled = _session("Edition control, stop the timer.")
+    assert auto_label(opened_turn=True, session=garbled)[0] == "likely_true"
+    ask = _session("Hey Mission Control, what's on today")
+    near = {"score": 0.70, "threshold": 0.65}
+    assert auto_label(opened_turn=True, session=ask, **near) == (
+        "unknown",
+        ["ok-with-request", "marginal-score"],
+    )
+    assert auto_label(opened_turn=True, session=ask, score=0.9, threshold=0.65)[0] == "likely_true"
+    assert auto_label(opened_turn=True, session=overheard, **near)[1][1:] == [
+        "no-wake-phrase",
+        "marginal-score",
+    ]
+
+
+def test_session_label_reads_the_clip_score(tmp_path: Path) -> None:
+    from app.voice.wake_candidates import record_candidate
+    from app.voice.wake_labels import label_from_session
+
+    settings = _settings(tmp_path)
+    hit = record_candidate(settings, _candidate(id="n1", peak=0.7, scores=[0.4, 0.7]))
+    session = _session("Mission Control, start a timer") | {
+        "via_wake": True,
+        "wake_candidate_id": "n1",
+    }
+    label_from_session(settings, session)
+    assert _sidecar(hit)["label"]["auto"] == "unknown"
+    assert "marginal-score" in _sidecar(hit)["label"]["signals"]
 
 
 # -- sidecar contents ------------------------------------------------------------
@@ -304,6 +341,10 @@ def test_triage_joins_old_and_new_sidecars(tmp_path: Path) -> None:
     by_wav = {r["wav"]: r for r in rows}
     assert by_wav[str(old)]["doa_deg"] == 40 and by_wav[str(old)]["candidate_id"] == ""
 
+    doubt = {"auto": "unknown", "signals": ["ok-with-request", "no-wake-phrase"]}
+    flagged = _clip(wake, "20261202-000004-000-070-fired-ef56", doubt)
+    assert triage(wake, sessions)[2]["wav"] == str(flagged)
+
     out = tmp_path / "triage.csv"
     main(["--wake-dir", str(wake), "--session-dir", str(sessions), "--out", str(out)])
-    assert len(out.read_text().splitlines()) == 5
+    assert len(out.read_text().splitlines()) == 6

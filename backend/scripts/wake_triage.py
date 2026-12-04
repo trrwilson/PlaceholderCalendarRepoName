@@ -11,7 +11,9 @@ one CSV row per clip:
         [--session-dir voice-captures] [--out wake-triage.csv]
 
 Order: high-score ``likely_false`` first, then ``probable_miss``, then clips
-whose labels conflict (auto vs human, or ``likely_true`` but gate-rejected),
+whose labels conflict or need a listen (auto vs human, ``likely_true`` but
+gate-rejected, or an answered request flagged ``no-wake-phrase`` /
+``marginal-score``),
 then everything else by score. Old clips with no id, provenance or label still
 load; their columns are just empty. Standard library only.
 """
@@ -77,6 +79,10 @@ def load_sessions(session_dir: Path) -> dict[str, tuple[Path, dict[str, Any]]]:
 def conflicts(row: dict[str, Any]) -> bool:
     auto, human = row["auto_label"], row["human_label"]
     if human == "false_wake" and auto == "likely_true":
+        return True
+    if human:
+        return False
+    if {"no-wake-phrase", "marginal-score"} & set(row["auto_signals"].split(";")):
         return True
     return auto == "likely_true" and row["gate_decision"] == "reject"
 
