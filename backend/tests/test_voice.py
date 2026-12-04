@@ -127,7 +127,7 @@ def test_token_minted_with_locked_constraints(
     body = response.json()
     assert body["provider"] == "gemini"
     assert body["token"] == "auth_tokens/opaque-1"
-    assert body["model"] == "gemini-3.1-flash-live-preview"
+    assert body["model"] == "gemini-4-live"
     # The kiosk opens its Live socket on the version the token was minted with.
     assert body["api_version"] == "v1beta"
     # Default end-of-speech: the service VAD streams ASR and emits speech events,

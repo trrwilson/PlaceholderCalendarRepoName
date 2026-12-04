@@ -318,7 +318,10 @@ class Settings(BaseSettings):
     # ephemeral-token docs now specify `v1beta` (they said `v1alpha` when this
     # was first written, which is why the old model was pinned), and the JS
     # example on that page uses this model with no apiVersion override.
-    gemini_live_model: str = "gemini-3.1-flash-live-preview"
+    # `gemini-4-live` (2026-12) replaces `gemini-3.1-flash-live-preview`, which
+    # Google scheduled for retirement. It answers a tool call in a second model
+    # turn; the frontend Gemini adapter holds completion across it.
+    gemini_live_model: str = "gemini-4-live"
     # API version for BOTH the minting client and the browser's Live connection —
     # they must match, and the browser now reads it off the token response rather
     # than hard-coding it. Set to "v1alpha" together with a `...-native-audio-...`
