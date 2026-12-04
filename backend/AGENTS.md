@@ -98,13 +98,14 @@ acquires its own `Tasks.Read` token. A missing tasks consent must never touch th
 calendar's `auth_error`. Delta links are a cache, not a checkpoint: on 410,
 re-baseline that list. Design and open gaps: `docs/todo-integration-plan.md`.
 
-## Restarting during development
+## Restarting / redeploying
 
-After a backend change, use `scripts/restart-dev.ps1` (repo root) rather than
-bouncing `dev.ps1`/`npm run dev` by hand — it stops-then-starts both processes
-scoped to whichever checkout it's run from (safe alongside other worktrees' dev
-servers). It does not reload an already-open kiosk tab: after a switch-over or a
-change Vite can't hot-apply, reload the kiosk browser too.
+After any change, run `scripts/restart-dev.ps1` (repo root) rather than bouncing
+`dev.ps1` or Vite by hand. It rebuilds the frontend (a failed build leaves the
+running kiosk alone), then restarts both processes headless, scoped to the
+checkout it's run from. The open kiosk tab reloads itself onto the new build once
+idle. Never leave the Vite dev server (`-Dev`) serving the kiosk: React's dev build
+leaks memory until the tab crashes.
 
 ## The contract
 

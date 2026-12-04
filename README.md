@@ -80,6 +80,9 @@ npm run dev
 Open `http://localhost:5173`. The frontend expects the API at `http://localhost:8000`; set
 `VITE_API_URL` in a local `.env` if needed.
 
+On the wall kiosk, use `scripts\kiosk-start.ps1` (boot) and `scripts\restart-dev.ps1`
+(redeploy) instead: they serve a production build, headless.
+
 ### Using a real Outlook calendar
 
 By default the backend serves in-memory mock data. Onboarding a real calendar is entirely

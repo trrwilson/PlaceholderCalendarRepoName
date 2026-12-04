@@ -30,11 +30,13 @@ normally serves the kiosk. A topic branch runs from its own worktree.
    repo first. Sign-ins done during the test (e.g. re-consent for a new scope) land
    only in the branch's copy, and main keeps working unchanged if the branch is
    abandoned.
-4. **Switch over:** stop the main checkout's Vite on the kiosk port, then run the
-   worktree's `scripts\restart-dev.ps1 -FrontendPort 5188`. The script replaces the
-   backend from any checkout but only stops its own checkout's Vite.
-5. **Switch back** (branch abandoned, or after merging): run the main checkout's
-   `scripts\restart-dev.ps1 -FrontendPort 5188` after stopping the worktree's Vite.
+4. **Switch over:** stop the main checkout's frontend server (`vite preview`) on the
+   kiosk port, then run the worktree's `scripts\restart-dev.ps1 -FrontendPort 5173`.
+   The script builds the worktree's frontend, replaces the backend from any
+   checkout, but only stops its own checkout's frontend server. The kiosk tab
+   reloads onto the worktree's build once idle.
+5. **Switch back** (branch abandoned, or after merging): stop the worktree's
+   frontend server, then run the main checkout's `scripts\restart-dev.ps1 -FrontendPort 5173`.
 
 ## On merge: migrate branch-created credentials to main
 

@@ -14,6 +14,10 @@ npm run dev        # http://localhost:5173, expects the API at http://localhost:
 Set `VITE_API_URL` in a local `.env` if the API is elsewhere. See the repo root
 `README.md` for the full two-process setup.
 
+The wall kiosk does **not** run `npm run dev`: React's development build leaks
+memory over a day of uptime. It serves a production build via
+`scripts/restart-dev.ps1`, which also redeploys it (the open page reloads itself).
+
 ## Check
 
 ```powershell

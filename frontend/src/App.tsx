@@ -1507,9 +1507,8 @@ function SyncStatus({ apiBaseUrl, issues }: { apiBaseUrl: string; issues: { key:
   )
 }
 
-// A last-resort recovery tap: bounces backend, frontend, and (best-effort) the
-// Invoke mic daemon, mirroring what a developer already runs by hand
-// (scripts/restart-dev.ps1). Fire-and-forget the request — the backend process
+// A last-resort recovery tap: bounces backend and frontend via
+// scripts/restart-dev.ps1 -SkipBuild (the deployed build keeps being served). Fire-and-forget the request — the backend process
 // answering it is about to be killed by its own response, so a dropped
 // connection here is the expected, successful case, not a failure to surface.
 function DebugRestartButton({ apiBaseUrl }: { apiBaseUrl: string }) {

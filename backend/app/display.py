@@ -115,6 +115,8 @@ class WmiDisplayController(DisplayController):
             text=True,
             timeout=_POWERSHELL_TIMEOUT,
             check=False,
+            # Never flash a console in front of the kiosk, however the backend was started.
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
 
     def probe(self) -> ProbeResult:

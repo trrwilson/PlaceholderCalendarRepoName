@@ -1,8 +1,9 @@
 """Debug Restart — the disconnected-flyout's last-resort recovery action.
 
-Spawns ``scripts/restart-dev.ps1``, the same stop-then-start dance a developer
-already runs by hand: it bounces this backend process, the frontend Vite dev
-server. Detached so it outlives the very backend process
+Spawns ``scripts/restart-dev.ps1 -SkipBuild``, the same stop-then-start a
+redeploy runs, minus the frontend rebuild: it bounces this backend process and
+the frontend server, which keeps serving the build already deployed. Detached
+(and windowless, like everything the script starts) so it outlives the very backend process
 it is about to kill; ``api.py`` only reaches this when
 ``Settings.host_local_display`` asserts the backend is colocated with the
 kiosk it would be restarting.
@@ -28,7 +29,7 @@ def trigger_restart() -> None:
     if sys.platform == "win32":
         creationflags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
     subprocess.Popen(
-        ["pwsh.exe", "-NoLogo", "-NoProfile", "-File", str(script)],
+        ["pwsh.exe", "-NoLogo", "-NoProfile", "-File", str(script), "-SkipBuild"],
         cwd=str(repo_root),
         creationflags=creationflags,
         stdin=subprocess.DEVNULL,

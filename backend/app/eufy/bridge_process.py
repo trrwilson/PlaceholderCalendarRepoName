@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import subprocess
 from pathlib import Path
 
 from app.config import Settings
@@ -88,6 +89,8 @@ class EufyBridgeProcess:
             env=self._env(),
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.STDOUT,
+            # Never open a console in front of the kiosk, however the backend was started.
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         self._pump_task = asyncio.create_task(self._pump_output())
 

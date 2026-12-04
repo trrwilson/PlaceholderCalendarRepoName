@@ -1,9 +1,8 @@
 # Mission Control kiosk startup — one shortcut brings the wall panel up clean.
 #
-# 1. Kill any running backend (uvicorn app.main) and start a fresh one via
-#    backend/dev.ps1 (which also does its own stop-then-start).
-# 2. Kill any running frontend Vite dev server and start a fresh one.
-# 3. Open a browser window at the kiosk URL with device scale forced to 100%,
+# 1. Clear anything holding the backend/frontend ports, then build and start both
+#    headless via scripts/restart-dev.ps1 (production build, no console windows).
+# 2. Open a browser window at the kiosk URL with device scale forced to 100%,
 #    so the panel renders 1:1 regardless of the host's Windows display scaling.
 #
 # Audio needs no setup here: the XVF3800 USB array is a plain OS device the page
@@ -88,33 +87,20 @@ function Find-Browser {
     return $null
 }
 
-# --- 1. backend ----------------------------------------------------------------
+# --- 1. backend + frontend -----------------------------------------------------
 
-Write-Step "Stopping any running backend"
+# A boot-time sweep wider than restart-dev.ps1's own: whatever holds the ports,
+# from any checkout, goes.
+Write-Step "Clearing ports $BackendPort and $FrontendPort"
 Stop-ByCommandLine -NameLike 'python.exe' -CmdLike '*uvicorn*app.main*' -What 'backend'
 Stop-ByPort -Port $BackendPort -What 'backend'
-Wait-ForPortFree -Port $BackendPort
-
-Write-Step "Starting a fresh backend (backend/dev.ps1)"
-# dev.ps1 cd's to backend/, stops any stragglers again, then runs uvicorn in the
-# foreground — so give it its own window.
-Start-Process -FilePath 'pwsh.exe' `
-    -ArgumentList '-NoLogo', '-NoProfile', '-NoExit', '-File', (Join-Path $backend 'dev.ps1') `
-    -WorkingDirectory $backend
-
-# --- 2. frontend -------------------------------------------------------------
-
-Write-Step "Stopping any running frontend Vite dev server"
-Stop-ByCommandLine -NameLike 'node.exe' -CmdLike '*vite*' -What 'vite'
 Stop-ByPort -Port $FrontendPort -What 'frontend'
+Wait-ForPortFree -Port $BackendPort
 Wait-ForPortFree -Port $FrontendPort
 
-Write-Step "Starting a fresh frontend (npm run dev)"
-Start-Process -FilePath 'cmd.exe' `
-    -ArgumentList '/k', 'npm', 'run', 'dev' `
-    -WorkingDirectory $frontend
-
-# --- 3. browser -------------------------------------------------------------
+Write-Step "Building and starting backend + frontend (scripts/restart-dev.ps1)"
+& (Join-Path $PSScriptRoot 'restart-dev.ps1') -BackendPort $BackendPort -FrontendPort $FrontendPort
+# --- 2. browser -------------------------------------------------------------
 
 Write-Step "Waiting for $KioskUrl"
 if (Wait-ForHttp -Url $KioskUrl -TimeoutSec 60) {
@@ -137,5 +123,5 @@ Start-Process -FilePath $browser -ArgumentList @(
 )
 
 Write-Host ""
-Write-Host "Kiosk starting. Backend and frontend each run in their own window;" -ForegroundColor Green
-Write-Host "close those windows to stop them." -ForegroundColor Green
+Write-Host "Kiosk starting. Backend and frontend run headless (no windows); logs are" -ForegroundColor Green
+Write-Host "backend/uvicorn.out.log and frontend/preview.out.log." -ForegroundColor Green
