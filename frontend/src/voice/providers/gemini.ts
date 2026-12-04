@@ -37,6 +37,11 @@ export class GeminiVoiceProvider implements ConversationalVoiceProvider {
   private userInterim = ''
   private audioChunks = 0
   private audioBytes = 0
+  /** Per model turn: tool calls made, audio sent, and a `generationComplete`
+   *  held back because no audio had come. See `handle`'s completion logic. */
+  private turnCalls = 0
+  private turnAudio = false
+  private heldGenerationComplete = false
   private readonly grant: VoiceGrant
   private readonly onEvent: (event: VoiceEvent) => void
   readonly timeline: VoiceTimeline
@@ -144,9 +149,19 @@ export class GeminiVoiceProvider implements ConversationalVoiceProvider {
     // server holds back until it believes playback has finished — and which, on
     // a reply delivered at a quarter of real time, may never arrive before our
     // watchdog gives up. This is the reliable end-of-audio signal.
+    // Gemini 4 Live ends a tool-calling model turn on the call itself and
+    // answers in a *second* turn once the responses land. The kiosk reads
+    // completion as "the exchange is over" (the Azure relay withholds it the
+    // same way), so a turn with no audio holds `generationComplete` until
+    // `turnComplete`, and a turn that only made calls emits neither. Turns with
+    // audio, and 3.x's single call-then-answer turn, pass through unchanged.
     if (content?.generationComplete) {
       this.timeline.mark('generation-complete')
-      this.onEvent({ type: 'generation-complete' })
+      if (this.turnAudio || content.modelTurn?.parts?.some((p) => p.inlineData?.data)) {
+        this.onEvent({ type: 'generation-complete' })
+      } else {
+        this.heldGenerationComplete = true
+      }
     }
     // The server is telling us it has nothing to answer and expects more audio —
     // an empty turn, typically because the service VAD heard no speech in it.
@@ -209,6 +224,7 @@ export class GeminiVoiceProvider implements ConversationalVoiceProvider {
     for (const part of content?.modelTurn?.parts ?? []) {
       if (part.inlineData?.data) {
         this.audioChunks += 1
+        this.turnAudio = true
         this.audioBytes += part.inlineData.data.length
         if (this.firstAudioChunk) {
           this.firstAudioChunk = false
@@ -233,9 +249,20 @@ export class GeminiVoiceProvider implements ConversationalVoiceProvider {
         audioChunks: this.audioChunks,
         audioKB: Math.round(this.audioBytes / 1024),
       })
-      this.onEvent({ type: 'turn-complete' })
+      const callsOnly = this.turnCalls > 0 && !this.turnAudio
+      const held = this.heldGenerationComplete
+      this.turnCalls = 0
+      this.turnAudio = false
+      this.heldGenerationComplete = false
+      if (callsOnly) {
+        this.timeline.mark('tool-round-turn-held')
+      } else {
+        if (held) this.onEvent({ type: 'generation-complete' })
+        this.onEvent({ type: 'turn-complete' })
+      }
     }
     for (const call of message.toolCall?.functionCalls ?? []) {
+      this.turnCalls += 1
       this.timeline.mark('tool-call', {
         name: call.name,
         id: call.id ?? '(none)',
