@@ -1024,6 +1024,38 @@ class WakeLabelRequest(BaseModel):
     candidate_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9]{1,40}$")
 
 
+class WakeReviewItem(BaseModel):
+    """One captured wake activation in the Debug tab (``app/voice/wake_review.py``).
+    ``id`` is the clip's file stem; ``sidecar``/``session`` only on the detail route."""
+
+    id: str
+    captured_at: str | None = None
+    score: float | None = None
+    transcript: str = ""
+    reply: str = ""
+    auto_label: str | None = None
+    signals: list[str] = Field(default_factory=list)
+    human_label: Literal["true_wake", "false_wake"] | None = None
+    gate_decision: str | None = None
+    needs_review: bool = False
+    has_session_audio: bool = False
+    sidecar: dict[str, Any] | None = None
+    session: dict[str, Any] | None = None
+
+
+class WakeReviewSnapshot(BaseModel):
+    """``GET /api/voice/wake/review``: the latest activations and the review queue."""
+
+    recent: list[WakeReviewItem]
+    queue: list[WakeReviewItem]
+
+
+class WakeReviewLabel(BaseModel):
+    """A person's judgment on a clip; ``null`` clears it (undo)."""
+
+    label: Literal["true_wake", "false_wake"] | None = None
+
+
 class WakeVerdict(BaseModel):
     """``accept`` opens the turn; ``hold`` opens it but releases the reply only
     if the transcript starts with "...control"; ``reject`` drops the fire."""

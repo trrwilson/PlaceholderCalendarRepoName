@@ -1,0 +1,94 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { DebugView } from './DebugView'
+import type { WakeReviewItem } from './types'
+import { mergeQueue } from './wakeReview'
+
+const item = (id: string, extra: Partial<WakeReviewItem> = {}): WakeReviewItem => ({
+  id,
+  captured_at: '2026-12-04T11:51:30',
+  score: 0.7,
+  transcript: 'running errands in athleisure',
+  reply: '',
+  auto_label: 'unknown',
+  signals: ['ok-with-request', 'no-wake-phrase'],
+  human_label: null,
+  gate_decision: 'accept',
+  needs_review: true,
+  has_session_audio: true,
+  ...extra,
+})
+
+const ok = (body: unknown) => Promise.resolve({ ok: true, status: 200, json: async () => body } as Response)
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+describe('mergeQueue', () => {
+  it('keeps clips judged this visit at their place, drops others the server no longer lists', () => {
+    const previous = [item('3'), item('2'), item('1')]
+    const merged = mergeQueue(previous, [item('3')], new Set(['2']))
+    expect(merged.map((each) => each.id)).toEqual(['3', '2'])
+  })
+})
+
+describe('DebugView', () => {
+  it('lists recent and queued clips, judges, keeps the verdict visible, and undoes', async () => {
+    const queued = item('20261204-115130-211-070-fired-aa1')
+    let serverQueue = [queued]
+    const posts: unknown[] = []
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        const { label } = JSON.parse(String(init.body)) as { label: string | null }
+        posts.push(label)
+        serverQueue = label ? [] : [queued]
+        return ok({ ...queued, human_label: label, needs_review: !label })
+      }
+      if (url.endsWith('/api/voice/wake/review')) return ok({ recent: [item('20261204-134917-499-068-fired-bb2', { transcript: '', auto_label: 'likely_false', signals: [] })], queue: serverQueue })
+      return ok({})
+    }))
+    render(<DebugView apiBaseUrl="" />)
+
+    const queue = (await screen.findByText('Review queue')).closest('section') as HTMLElement
+    expect(await within(queue).findByText('“running errands in athleisure”')).toBeTruthy()
+    expect(within(queue).getByText('no wake phrase heard')).toBeTruthy()
+    expect(screen.getByText('No speech transcribed')).toBeTruthy()
+
+    fireEvent.click(within(queue).getByRole('button', { name: 'Reject: false wake' }))
+    await waitFor(() => expect(within(queue).getByText('✕ Rejected')).toBeTruthy())
+    expect(posts).toEqual(['false_wake'])
+
+    // Still listed after a refresh even though the server no longer queues it.
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+    await waitFor(() => expect(within(queue).getByRole('button', { name: 'Undo reject' })).toBeTruthy())
+
+    fireEvent.click(within(queue).getByRole('button', { name: 'Undo reject' }))
+    await waitFor(() => expect(within(queue).getByRole('button', { name: 'Reject: false wake' })).toBeTruthy())
+    expect(posts).toEqual(['false_wake', null])
+  })
+
+  it('shows full metadata in the info sheet', async () => {
+    const queued = item('20261204-115130-211-070-fired-aa1')
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.endsWith('/api/voice/wake/review')) return ok({ recent: [], queue: [queued] })
+      return ok({ ...queued, sidecar: { gate: { decision: 'accept' } }, session: { outcome: 'ok' } })
+    }))
+    render(<DebugView apiBaseUrl="" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Clip details' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Wake clip details' })
+    await waitFor(() => expect(within(sheet).getByText(/"outcome": "ok"/)).toBeTruthy())
+    expect(within(sheet).getByRole('button', { name: '▶ Full turn' })).toBeTruthy()
+  })
+
+  it('says why a label could not be saved while privacy mode is on', async () => {
+    vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => init?.method === 'POST'
+      ? Promise.resolve({ ok: false, status: 423, json: async () => ({}) } as Response)
+      : ok({ recent: [], queue: [item('a1')] })))
+    render(<DebugView apiBaseUrl="" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept: real wake' }))
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Privacy mode is on — unlock to label clips.')
+  })
+})

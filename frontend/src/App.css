@@ -763,3 +763,38 @@ body { transition: background-color .4s ease, color .4s ease; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+/* Debug tab — wake clip review (src/debug/DebugView.tsx). Two internally
+   scrolling columns; the document never scrolls. */
+.debug-view { display: grid; grid-template-rows: max-content minmax(0, 1fr); gap: clamp(10px, .8vw, 26px); height: 100%; min-height: 0; padding-top: clamp(10px, .8vw, 26px); }
+.debug-header { display: flex; align-items: center; gap: clamp(10px, 1vw, 30px); }
+.debug-header h2 { margin: 0; font-family: Georgia, serif; font-weight: 400; font-size: clamp(22px, 1.5vw, 48px); }
+.debug-error { margin: 0; padding: .3em .8em; border-radius: 9px; color: var(--alert-text); background: var(--alert-bg); }
+.debug-refresh { margin-left: auto; min-height: var(--debug-touch); padding: 0 1.2em; border: 2px solid var(--line-dark); border-radius: 12px; background: var(--surface); font-weight: 700; }
+.debug-view, .wake-info-sheet { --debug-touch: clamp(56px, 3.6vw, 120px); }
+.debug-columns { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(12px, 1vw, 32px); min-height: 0; }
+.debug-panel { display: grid; grid-template-rows: max-content minmax(0, 1fr); min-height: 0; padding: clamp(12px, 1vw, 30px); border: 1px solid var(--line); border-radius: clamp(14px, 1.1vw, 26px); background: var(--surface); }
+.debug-panel h3 { display: flex; align-items: baseline; gap: .6em; margin: 0 0 .6em; font-size: clamp(18px, 1.15vw, 38px); }
+.debug-count { color: var(--muted); font-size: .75em; font-weight: 600; }
+.debug-empty { color: var(--muted); }
+.wake-clip-list { display: flex; flex-direction: column; gap: clamp(8px, .6vw, 20px); margin: 0; padding: 0; overflow-y: auto; list-style: none; overscroll-behavior: contain; }
+.wake-clip { display: grid; grid-template-columns: minmax(0, 1fr) max-content; align-items: center; gap: clamp(10px, .8vw, 26px); padding: clamp(10px, .7vw, 22px); border: 2px solid var(--hairline); border-left-width: 8px; border-radius: 14px; background: var(--warm); }
+.wake-clip.is-accepted { border-color: var(--fern); background: var(--fern-tint); }
+.wake-clip.is-rejected { border-color: var(--coral); background: var(--coral-tint); }
+.wake-clip-meta { display: flex; flex-wrap: wrap; gap: .3em .9em; margin: 0 0 .3em; color: var(--ink-soft); font-size: .9em; }
+.wake-clip-meta strong { color: var(--ink); }
+.wake-clip-doubt { color: var(--alert-strong); font-weight: 600; }
+.wake-clip-transcript { margin: 0; font-size: clamp(17px, 1.05vw, 34px); overflow-wrap: anywhere; }
+.wake-clip-transcript.is-empty { color: var(--muted); font-style: italic; }
+.wake-clip-actions { display: flex; gap: clamp(6px, .45vw, 14px); }
+.wake-action { display: grid; place-items: center; width: var(--debug-touch); height: var(--debug-touch); border: 2px solid var(--line-dark); border-radius: 50%; background: var(--surface); font-size: clamp(22px, 1.4vw, 46px); font-weight: 800; line-height: 1; }
+.wake-action:disabled { opacity: .5; }
+.wake-play[aria-pressed='true'] { color: var(--on-ink); background: var(--ink); }
+.wake-accept { color: var(--fern-solid); }
+.wake-accept[aria-pressed='true'] { color: #fff; border-color: var(--fern-solid); background: var(--fern-solid); }
+.wake-reject { color: var(--coral-solid); }
+.wake-reject[aria-pressed='true'] { color: #fff; border-color: var(--coral-solid); background: var(--coral-solid); }
+.wake-info span { font-family: Georgia, serif; font-style: italic; }
+.wake-info-sheet { display: flex; flex-direction: column; max-height: 88vh; width: min(1100px, 92vw); }
+.wake-info-sheet .detail-actions button { min-height: var(--debug-touch); }
+.wake-info-json { flex: 1 1 auto; min-height: 0; margin: 20px 0 0; padding: 14px; overflow: auto; border-radius: 10px; background: var(--warm); font-size: clamp(13px, .7vw, 24px); white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 import app.calendar.personal_auth as personal_auth
 from app.calendar.provider import CalendarProvider, MockCalendarProvider
-from app.config import get_settings
+from app.config import Settings, get_settings
 from app.debug_restart import RestartUnavailable, trigger_restart
 from app.display import get_display_store
 from app.eufy import INJECTED_CLIP_PREFIX, get_eufy_service
@@ -78,6 +78,9 @@ from app.models import (
     WakeConfigUpdate,
     WakeLabelRequest,
     WakeProviderInfo,
+    WakeReviewItem,
+    WakeReviewLabel,
+    WakeReviewSnapshot,
     WakeVerdict,
     WakeVerdictRequest,
     WakeWordConfig,
@@ -624,6 +627,66 @@ def voice_wake_label(request: Request, body: WakeLabelRequest) -> None:
     _require_local(request)
     _require_unlocked()
     mark_human(get_settings(), body.label, body.candidate_id)
+
+
+# -- wake clip review (the kiosk's Debug tab) ---------------------------------
+# Hear and label captured wake clips; app/voice/wake_review.py. All 404 while
+# wake_review_enabled is off, which is how the kiosk hides the tab.
+
+
+def _require_wake_review(request: Request) -> Settings:
+    _require_local(request)
+    settings = get_settings()
+    if not settings.wake_review_enabled:
+        raise HTTPException(status_code=404, detail="wake review is disabled")
+    return settings
+
+
+@router.get("/voice/wake/review")
+def voice_wake_review(request: Request) -> WakeReviewSnapshot:
+    """The latest three activations and every clip awaiting a human listen."""
+    from app.voice.wake_review import review_snapshot
+
+    return WakeReviewSnapshot.model_validate(review_snapshot(_require_wake_review(request)))
+
+
+@router.get("/voice/wake/review/{clip_id}")
+def voice_wake_review_clip(request: Request, clip_id: str) -> WakeReviewItem:
+    """One clip with its full sidecar and voice-turn metadata (the info sheet)."""
+    from app.voice.wake_review import clip_item, clip_path
+
+    settings = _require_wake_review(request)
+    path = clip_path(settings, clip_id, ".json")
+    if path is None:
+        raise HTTPException(status_code=404, detail="no such clip")
+    return WakeReviewItem.model_validate(clip_item(settings, path, detail=True))
+
+
+@router.get("/voice/wake/review/{clip_id}/audio")
+def voice_wake_review_audio(request: Request, clip_id: str, turn: bool = False) -> FileResponse:
+    """The wake clip's WAV, or with ``turn=true`` the voice turn it opened."""
+    from app.voice.wake_review import clip_path, session_audio
+
+    settings = _require_wake_review(request)
+    path = session_audio(settings, clip_id) if turn else clip_path(settings, clip_id, ".wav")
+    if path is None:
+        raise HTTPException(status_code=404, detail="no audio for that clip")
+    return FileResponse(path, media_type="audio/wav", headers={"Cache-Control": "no-store"})
+
+
+@router.post("/voice/wake/review/{clip_id}/label")
+def voice_wake_review_label(
+    request: Request, clip_id: str, body: WakeReviewLabel
+) -> WakeReviewItem:
+    """Record (or with ``label: null`` undo) a person's judgment on a clip."""
+    from app.voice.wake_review import set_human
+
+    settings = _require_wake_review(request)
+    _require_unlocked()
+    item = set_human(settings, clip_id, body.label)
+    if item is None:
+        raise HTTPException(status_code=404, detail="no such clip")
+    return WakeReviewItem.model_validate(item)
 
 
 # -- local / hybrid voice pipeline (experimental) ---------------------------

@@ -625,6 +625,10 @@ class Settings(BaseSettings):
     wake_candidate_capture_until: str = ""
     wake_candidate_capture_dir: str = "wake-captures"
     wake_candidate_capture_keep: int = 500
+    # The kiosk's Debug tab: hear and label captured wake clips (latest
+    # activations + review queue, app/voice/wake_review.py). Off hides the tab
+    # and 404s its endpoints.
+    wake_review_enabled: bool = True
     # Exploratory: poll the XVF3800 array over USB control (~10 Hz) for its
     # beam azimuths, per-beam speech energy, speech flag, AGC gain and AEC
     # state, and attach a summary to every wake candidate's trace line (and a
