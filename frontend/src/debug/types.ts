@@ -2,6 +2,7 @@
 // backend/app/models.py — change both sides in the same commit. snake_case.
 
 export type HumanWakeLabel = 'true_wake' | 'false_wake'
+export type WakeReviewFilter = 'queue' | 'unlabelled' | 'likely_true' | 'likely_false' | 'unsure' | 'not_fired' | 'labelled'
 
 export interface WakeReviewItem {
   /** The clip's file stem — stable id for audio, detail and labelling. */
@@ -23,5 +24,9 @@ export interface WakeReviewItem {
 
 export interface WakeReviewSnapshot {
   recent: WakeReviewItem[]
+  /** The clips `filter` selects (newest first, at most 500). */
   queue: WakeReviewItem[]
+  filter?: WakeReviewFilter
+  /** Every filter's total, for the chips. */
+  counts?: Partial<Record<WakeReviewFilter, number>>
 }

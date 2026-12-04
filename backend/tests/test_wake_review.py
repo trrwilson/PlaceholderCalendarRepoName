@@ -123,3 +123,32 @@ def test_label_is_423_while_privacy_locked(api: None, monkeypatch: pytest.Monkey
     monkeypatch.setattr("app.api.get_privacy_store", lambda: Locked())
     resp = client.post("/api/voice/wake/review/x/label", json={"label": "true_wake"})
     assert resp.status_code == 423
+
+
+def test_filters_select_and_count(tmp_path: Path) -> None:
+    _clip(tmp_path, "20261204-100000-000-090-fired-t1", {"auto": "likely_true"})
+    _clip(tmp_path, "20261204-100001-000-090-fired-f1", {"auto": "likely_false"})
+    _clip(tmp_path, "20261204-100002-000-070-fired-q1", DOUBT)
+    _clip(
+        tmp_path, "20261204-100003-000-090-fired-h1", {"auto": "likely_true", "human": "true_wake"}
+    )
+    _clip(tmp_path, "20261204-100004-000-040-cand-c1", {})
+    settings = _settings(tmp_path)
+    snap = review_snapshot(settings, "unlabelled")
+    assert snap["counts"] == {
+        "queue": 1,
+        "unlabelled": 3,
+        "likely_true": 1,
+        "likely_false": 1,
+        "unsure": 1,
+        "not_fired": 1,
+        "labelled": 1,
+    }
+    assert [i["id"][-2:] for i in snap["queue"]] == ["q1", "f1", "t1"]
+    assert [i["id"][-2:] for i in review_snapshot(settings, "labelled")["queue"]] == ["h1"]
+    assert [i["id"][-2:] for i in review_snapshot(settings, "not_fired")["queue"]] == ["c1"]
+
+
+def test_api_rejects_unknown_filter(api: None) -> None:
+    assert client.get("/api/voice/wake/review?filter=bogus").status_code == 422
+    assert client.get("/api/voice/wake/review?filter=labelled").json()["filter"] == "labelled"

@@ -47,12 +47,12 @@ describe('DebugView', () => {
         serverQueue = label ? [] : [queued]
         return ok({ ...queued, human_label: label, needs_review: !label })
       }
-      if (url.endsWith('/api/voice/wake/review')) return ok({ recent: [item('20261204-134917-499-068-fired-bb2', { transcript: '', auto_label: 'likely_false', signals: [] })], queue: serverQueue })
+      if (url.includes('/api/voice/wake/review?')) return ok({ recent: [item('20261204-134917-499-068-fired-bb2', { transcript: '', auto_label: 'likely_false', signals: [] })], queue: serverQueue })
       return ok({})
     }))
     render(<DebugView apiBaseUrl="" />)
 
-    const queue = (await screen.findByText('Review queue')).closest('section') as HTMLElement
+    const queue = (await screen.findByRole('button', { name: 'Needs review' })).closest('section') as HTMLElement
     expect(await within(queue).findByText('“running errands in athleisure”')).toBeTruthy()
     expect(within(queue).getByText('no wake phrase heard')).toBeTruthy()
     expect(screen.getByText('No speech transcribed')).toBeTruthy()
@@ -73,7 +73,7 @@ describe('DebugView', () => {
   it('shows full metadata in the info sheet', async () => {
     const queued = item('20261204-115130-211-070-fired-aa1')
     vi.stubGlobal('fetch', vi.fn((url: string) => {
-      if (url.endsWith('/api/voice/wake/review')) return ok({ recent: [], queue: [queued] })
+      if (url.includes('/api/voice/wake/review?')) return ok({ recent: [], queue: [queued] })
       return ok({ ...queued, sidecar: { gate: { decision: 'accept' } }, session: { outcome: 'ok' } })
     }))
     render(<DebugView apiBaseUrl="" />)
@@ -81,6 +81,24 @@ describe('DebugView', () => {
     const sheet = await screen.findByRole('dialog', { name: 'Wake clip details' })
     await waitFor(() => expect(within(sheet).getByText(/"outcome": "ok"/)).toBeTruthy())
     expect(within(sheet).getByRole('button', { name: '▶ Full turn' })).toBeTruthy()
+  })
+
+  it('switches the list by filter, with counts, and starts each filter clean', async () => {
+    const urls: string[] = []
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      urls.push(url)
+      const filter = new URL(url, 'http://x').searchParams.get('filter')
+      const list = filter === 'likely_true' ? [item('t1', { transcript: 'Mission Control, set a timer', auto_label: 'likely_true', signals: [] })] : [item('q1')]
+      return ok({ recent: [], queue: list, filter, counts: { queue: 1, likely_true: 82 } })
+    }))
+    render(<DebugView apiBaseUrl="" />)
+    expect(await screen.findByText('“running errands in athleisure”')).toBeTruthy()
+    const likely = screen.getByRole('button', { name: 'Likely real 82' })
+    fireEvent.click(likely)
+    expect(await screen.findByText('“Mission Control, set a timer”')).toBeTruthy()
+    expect(screen.queryByText('“running errands in athleisure”')).toBeNull()
+    expect(likely.getAttribute('aria-pressed')).toBe('true')
+    expect(urls[urls.length - 1]).toBe('/api/voice/wake/review?filter=likely_true')
   })
 
   it('says why a label could not be saved while privacy mode is on', async () => {

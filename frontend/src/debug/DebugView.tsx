@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import type { HumanWakeLabel, WakeReviewItem } from './types'
+import type { HumanWakeLabel, WakeReviewFilter, WakeReviewItem } from './types'
 import { isWakeReviewSnapshot, mergeQueue } from './wakeReview'
 
 /**
@@ -31,6 +31,17 @@ const SIGNAL_TEXT: Record<string, string> = {
   'no-wake-phrase': 'no wake phrase heard',
   'marginal-score': 'near threshold',
 }
+
+/** The right-hand list's filters, in chip order (backend `FILTERS`). */
+const FILTERS: { id: WakeReviewFilter; label: string; empty: string }[] = [
+  { id: 'queue', label: 'Needs review', empty: 'Nothing waiting for review.' },
+  { id: 'unlabelled', label: 'All unlabelled', empty: 'Every activation has been judged.' },
+  { id: 'likely_true', label: 'Likely real', empty: 'No unjudged likely-real activations.' },
+  { id: 'likely_false', label: 'Likely false', empty: 'No unjudged likely-false activations.' },
+  { id: 'unsure', label: 'Unsure', empty: 'No unjudged unsure activations.' },
+  { id: 'not_fired', label: 'Didn’t fire', empty: 'No unjudged near-misses.' },
+  { id: 'labelled', label: 'Judged', empty: 'Nothing judged yet.' },
+]
 
 interface RowProps {
   item: WakeReviewItem
@@ -112,23 +123,30 @@ export function DebugView({ apiBaseUrl }: { apiBaseUrl: string }) {
   const [busy, setBusy] = useState<string | null>(null)
   const [playing, setPlaying] = useState<string | null>(null)
   const [info, setInfo] = useState<string | null>(null)
+  const [filter, setFilter] = useState<WakeReviewFilter>('queue')
+  const [counts, setCounts] = useState<Partial<Record<WakeReviewFilter, number>>>({})
+  const shownFilter = useRef<WakeReviewFilter | null>(null)
   const judged = useRef(new Set<string>())
   const audio = useRef<HTMLAudioElement | null>(null)
 
   const refresh = useCallback(async () => {
     try {
-      const response = await fetch(`${apiBaseUrl}/api/voice/wake/review`)
+      const response = await fetch(`${apiBaseUrl}/api/voice/wake/review?filter=${filter}`)
       const body: unknown = response.ok ? await response.json() : null
       if (!isWakeReviewSnapshot(body)) throw new Error('unavailable')
       setRecent(body.recent)
-      setQueue((previous) => mergeQueue(previous, body.queue, judged.current))
+      // Judged clips stay put on a refresh of the same filter; a new filter starts clean.
+      const same = shownFilter.current === filter
+      shownFilter.current = filter
+      setQueue((previous) => mergeQueue(same ? previous : [], body.queue, judged.current))
+      setCounts(body.counts ?? {})
       setError(null)
     } catch {
       setError('Couldn’t load wake clips.')
     } finally {
       setLoaded(true)
     }
-  }, [apiBaseUrl])
+  }, [apiBaseUrl, filter])
 
   useEffect(() => { void refresh() }, [refresh])
   useEffect(() => () => { audio.current?.pause() }, [])
@@ -179,7 +197,7 @@ export function DebugView({ apiBaseUrl }: { apiBaseUrl: string }) {
       onInfo={() => setInfo(item.id)}
     />
   )
-  const pending = queue.filter((item) => !item.human_label).length
+  const current = FILTERS.find((each) => each.id === filter) ?? FILTERS[0]
 
   return (
     <section className="debug-view" aria-label="Wake word debug">
@@ -194,8 +212,14 @@ export function DebugView({ apiBaseUrl }: { apiBaseUrl: string }) {
           {loaded && recent.length === 0 ? <p className="debug-empty">No captured activations.</p> : <ul className="wake-clip-list">{recent.map(row)}</ul>}
         </section>
         <section className="debug-panel">
-          <h3>Review queue <span className="debug-count">{pending} to review</span></h3>
-          {loaded && queue.length === 0 ? <p className="debug-empty">Nothing waiting for review.</p> : <ul className="wake-clip-list">{queue.map(row)}</ul>}
+          <div className="debug-filters" role="group" aria-label="Show">
+            {FILTERS.map((each) => (
+              <button key={each.id} className="debug-filter" aria-pressed={filter === each.id} onClick={() => setFilter(each.id)}>
+                {each.label}{counts[each.id] !== undefined && <span className="debug-count">{counts[each.id]}</span>}
+              </button>
+            ))}
+          </div>
+          {loaded && queue.length === 0 ? <p className="debug-empty">{current.empty}</p> : <ul className="wake-clip-list" key={filter}>{queue.map(row)}</ul>}
         </section>
       </div>
       {info && <ClipInfo apiBaseUrl={apiBaseUrl} id={info} playing={playing} onPlay={play} onClose={() => setInfo(null)} />}

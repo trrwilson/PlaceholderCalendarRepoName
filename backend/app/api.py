@@ -643,11 +643,15 @@ def _require_wake_review(request: Request) -> Settings:
 
 
 @router.get("/voice/wake/review")
-def voice_wake_review(request: Request) -> WakeReviewSnapshot:
-    """The latest three activations and every clip awaiting a human listen."""
-    from app.voice.wake_review import review_snapshot
+def voice_wake_review(request: Request, filter: str = "queue") -> WakeReviewSnapshot:
+    """The latest three activations and the clips ``filter`` selects (default:
+    awaiting a human listen; see ``FILTERS``)."""
+    from app.voice.wake_review import FILTERS, review_snapshot
 
-    return WakeReviewSnapshot.model_validate(review_snapshot(_require_wake_review(request)))
+    settings = _require_wake_review(request)
+    if filter not in FILTERS:
+        raise HTTPException(status_code=422, detail="unknown filter")
+    return WakeReviewSnapshot.model_validate(review_snapshot(settings, filter))
 
 
 @router.get("/voice/wake/review/{clip_id}")

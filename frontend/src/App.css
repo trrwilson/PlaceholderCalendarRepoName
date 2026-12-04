@@ -798,3 +798,7 @@ body { transition: background-color .4s ease, color .4s ease; }
 .wake-info-sheet { display: flex; flex-direction: column; max-height: 88vh; width: min(1100px, 92vw); }
 .wake-info-sheet .detail-actions button { min-height: var(--debug-touch); }
 .wake-info-json { flex: 1 1 auto; min-height: 0; margin: 20px 0 0; padding: 14px; overflow: auto; border-radius: 10px; background: var(--warm); font-size: clamp(13px, .7vw, 24px); white-space: pre-wrap; overflow-wrap: anywhere; }
+.debug-filters { display: flex; flex-wrap: wrap; gap: clamp(6px, .45vw, 14px); margin-bottom: clamp(8px, .6vw, 20px); }
+.debug-filter { display: inline-flex; align-items: center; gap: .5em; min-height: clamp(48px, 3vw, 100px); padding: 0 1em; border: 2px solid var(--line-dark); border-radius: 999px; background: var(--warm); font-weight: 700; }
+.debug-filter[aria-pressed='true'] { color: var(--on-ink); border-color: var(--ink); background: var(--ink); }
+.debug-filter[aria-pressed='true'] .debug-count { color: inherit; opacity: .8; }

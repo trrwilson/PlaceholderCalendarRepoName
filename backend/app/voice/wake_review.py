@@ -3,7 +3,8 @@
 Reads the wake clip directory (``wake_candidate_capture_dir``) and joins each
 fired clip to the voice turn it opened (``voice_debug_capture_dir``) — by
 ``wake_candidate_id``, or by the ``backfill.session_file`` an old clip carries.
-Serves the latest activations plus the review queue (:func:`needs_review`), and
+Serves the latest activations plus one filtered list (:data:`FILTERS`; the
+review queue, :func:`needs_review`, by default), and
 writes ``label.human`` (``true_wake`` / ``false_wake``, or clears it to undo).
 Clips are addressed by file stem, so old clips with no candidate id work too.
 """
@@ -49,32 +50,71 @@ def clip_path(settings: Settings, stem: str, suffix: str) -> Path | None:
     return path if path.is_file() else None
 
 
-def _session(settings: Settings, stem: str, sidecar: dict[str, Any]) -> Path | None:
-    """The voice turn capture this clip opened, if one was kept."""
-    directory = Path(settings.voice_debug_capture_dir)
-    backfilled = (sidecar.get("backfill") or {}).get("session_file")
-    if backfilled:
-        path = directory / Path(backfilled).name
-        return path if path.is_file() else None
-    parts = stem.split("-")
-    at = _stamp(stem)
-    if len(parts) < 6 or at is None or not directory.is_dir():
+def _unjudged(fired: bool, auto: set[str | None] | None = None):
+    def match(is_fired: bool, label: dict[str, Any], _gate: dict[str, Any]) -> bool:
+        if label.get("human") or is_fired != fired:
+            return False
+        return auto is None or label.get("auto") in auto
+
+    return match
+
+
+# Debug tab list filters: name -> predicate(fired, label, gate). All but
+# "labelled" select clips with no human judgment yet.
+FILTERS = {
+    "queue": lambda fired, label, gate: fired and needs_review(label, gate),
+    "unlabelled": _unjudged(True),
+    "likely_true": _unjudged(True, {"likely_true"}),
+    "likely_false": _unjudged(True, {"likely_false"}),
+    "unsure": _unjudged(True, {"unknown", "probable_miss", None}),
+    "not_fired": _unjudged(False),
+    "labelled": lambda _fired, label, _gate: bool(label.get("human")),
+}
+
+
+class _Sessions:
+    """Voice turn captures, listed once and read on demand, so one listing
+    serves every clip in a snapshot."""
+
+    def __init__(self, settings: Settings) -> None:
+        self.directory = Path(settings.voice_debug_capture_dir)
+        names = sorted(self.directory.glob("*.json")) if self.directory.is_dir() else []
+        self.started = [(at, path) for path in names if (at := _stamp(path.stem))]
+        self._ids: dict[Path, Any] = {}
+
+    def find(self, stem: str, sidecar: dict[str, Any]) -> Path | None:
+        """The voice turn capture this clip opened, if one was kept."""
+        backfilled = (sidecar.get("backfill") or {}).get("session_file")
+        if backfilled:
+            path = self.directory / Path(backfilled).name
+            return path if path.is_file() else None
+        parts = stem.split("-")
+        at = _stamp(stem)
+        if len(parts) < 6 or at is None:
+            return None
+        until = at + timedelta(seconds=SESSION_WINDOW_S)
+        for started, path in self.started:
+            if not at <= started <= until:
+                continue
+            if path not in self._ids:
+                self._ids[path] = read_sidecar(path).get("wake_candidate_id")
+            if self._ids[path] == parts[5]:
+                return path
         return None
-    for path in sorted(directory.glob(f"{at:%Y%m%d}-*.json")):
-        started = _stamp(path.stem)
-        if started is None or not at <= started <= at + timedelta(seconds=SESSION_WINDOW_S):
-            continue
-        if read_sidecar(path).get("wake_candidate_id") == parts[5]:
-            return path
-    return None
 
 
-def clip_item(settings: Settings, path: Path, *, detail: bool = False) -> dict[str, Any]:
+def clip_item(
+    settings: Settings,
+    path: Path,
+    *,
+    detail: bool = False,
+    sessions: _Sessions | None = None,
+) -> dict[str, Any]:
     """One clip for the Debug tab; ``detail`` adds the full sidecar and turn
     metadata for the info sheet."""
     stem = path.stem
     sidecar = read_sidecar(path)
-    session_path = _session(settings, stem, sidecar)
+    session_path = (sessions or _Sessions(settings)).find(stem, sidecar)
     session = read_sidecar(session_path) if session_path else {}
     label = sidecar.get("label") or {}
     gate = sidecar.get("gate") or {}
@@ -102,19 +142,35 @@ def clip_item(settings: Settings, path: Path, *, detail: bool = False) -> dict[s
     return item
 
 
-def review_snapshot(settings: Settings, recent: int = 3) -> dict[str, Any]:
-    """The latest ``recent`` activations and every clip awaiting review, newest
-    first."""
+def review_snapshot(
+    settings: Settings, filter: str = "queue", recent: int = 3, limit: int = 500
+) -> dict[str, Any]:
+    """The latest ``recent`` activations, the clips ``filter`` selects (newest
+    first, at most ``limit``), and every filter's count."""
     directory = Path(settings.wake_candidate_capture_dir)
-    fired = sorted(directory.glob("*-fired*.json"), reverse=True) if directory.is_dir() else []
-    queue = []
-    for path in fired:
+    clips = sorted(directory.glob("*.json"), reverse=True) if directory.is_dir() else []
+    sessions = _Sessions(settings)
+    counts = dict.fromkeys(FILTERS, 0)
+    chosen: list[Path] = []
+    fired: list[Path] = []
+    for path in clips:
+        if not re.match(CLIP_STEM, path.stem):
+            continue
+        is_fired = "-fired" in path.stem
+        if is_fired:
+            fired.append(path)
         side = read_sidecar(path)
-        if needs_review(side.get("label") or {}, side.get("gate") or {}):
-            queue.append(clip_item(settings, path))
+        label, gate = side.get("label") or {}, side.get("gate") or {}
+        for name, match in FILTERS.items():
+            if match(is_fired, label, gate):
+                counts[name] += 1
+                if name == filter and len(chosen) < limit:
+                    chosen.append(path)
     return {
-        "recent": [clip_item(settings, path) for path in fired[:recent]],
-        "queue": queue,
+        "recent": [clip_item(settings, p, sessions=sessions) for p in fired[:recent]],
+        "queue": [clip_item(settings, p, sessions=sessions) for p in chosen],
+        "filter": filter,
+        "counts": counts,
     }
 
 
@@ -122,7 +178,7 @@ def session_audio(settings: Settings, stem: str) -> Path | None:
     path = clip_path(settings, stem, ".json")
     if path is None:
         return None
-    session = _session(settings, stem, read_sidecar(path))
+    session = _Sessions(settings).find(stem, read_sidecar(path))
     audio = session.with_suffix(".wav") if session else None
     return audio if audio and audio.is_file() else None
 

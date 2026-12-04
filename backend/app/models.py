@@ -1044,10 +1044,14 @@ class WakeReviewItem(BaseModel):
 
 
 class WakeReviewSnapshot(BaseModel):
-    """``GET /api/voice/wake/review``: the latest activations and the review queue."""
+    """``GET /api/voice/wake/review``: the latest activations, the clips the
+    ``filter`` selects (``queue`` = awaiting review; at most 500), and every
+    filter's total count."""
 
     recent: list[WakeReviewItem]
     queue: list[WakeReviewItem]
+    filter: str = "queue"
+    counts: dict[str, int] = Field(default_factory=dict)
 
 
 class WakeReviewLabel(BaseModel):
