@@ -96,6 +96,10 @@ The `getUserMedia` constraints are deliberate and each has a reason:
   is **retired** (2026-11): its scheduled tasks on the kiosk are disabled, and its
   integration code stays in the repo inert (every Invoke setting defaults off). The
   VB-CABLE driver may still be installed; nothing selects it.
+- **As of 2026-12-05 a small test speaker is on the array's jack** (the array's AEC
+  converges with it; see the routing and gain notes below), and Settings → Speaker is
+  back on Automatic. The note below describes the earlier DP wiring and applies again
+  only if the speakers go back on DP.
 - **Interim wiring (2026-11-30): the monitor's speakers are driven directly over
   DP, not through the array's jack.** The array therefore has no echo reference and
   its on-device AEC does nothing; Chrome's loopback AEC is the only echo canceller.
