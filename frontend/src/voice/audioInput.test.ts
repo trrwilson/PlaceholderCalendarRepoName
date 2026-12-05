@@ -100,10 +100,10 @@ describe('resolveAudioInput', () => {
 
   const array = device({ deviceId: 'xvf', label: 'Echo Cancelling Speakerphone (reSpeaker Flex XVF3800 C16K6Ch)', isArrayMic: true })
 
-  it('auto prefers the XVF3800 array, best-effort', () => {
+  it('auto prefers the XVF3800 array, requested strictly (Edge ignores an ideal deviceId)', () => {
     expect(resolveAudioInput({ mode: 'auto' }, [mic, cable, array])).toMatchObject({
       deviceId: 'xvf',
-      strict: false,
+      strict: true,
       reason: 'auto-array-mic',
     })
   })
@@ -129,7 +129,7 @@ describe('resolveAudioInput', () => {
     const defaultCable = device({ deviceId: 'default', label: 'Default - CABLE Output (VB-Audio Virtual Cable)', isVbCable: true })
     expect(resolveAudioInput({ mode: 'auto' }, [defaultCable, cable, mic])).toMatchObject({
       deviceId: 'mic',
-      strict: false,
+      strict: true,
       reason: 'auto-avoid-vb-cable',
     })
   })

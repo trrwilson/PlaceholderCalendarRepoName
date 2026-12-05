@@ -122,7 +122,8 @@ export function toAudioInputDevices(devices: MediaDeviceInfo[]): AudioInputDevic
  * `getUserMedia` request.
  *
  * `auto` prefers the XVF3800 (by label — so it only takes effect once the page
- * has held a mic grant and labels are readable) and otherwise defers to the OS. An explicit device is matched by id first, then by remembered label
+ * has held a mic grant and labels are readable), requested strictly, and otherwise
+ * defers to the OS unless that is a VB-CABLE. An explicit device is matched by id first, then by remembered label
  * (deviceIds rotate when the mic permission is reset or the device is replugged);
  * if it is genuinely absent the request is still made strictly, so a
  * misconfiguration surfaces as a mic error rather than a silently wrong capture.
@@ -138,10 +139,15 @@ export function resolveAudioInput(
     // `{ideal: 'communications'}` to the Windows default recording device (a VB-CABLE)
     // on 2026-12-05 — so match the array on its real endpoint only.
     const array = devices.find((device) => device.isArrayMic && !isAliasId(device.deviceId))
+    // Requested strictly: Edge treats `{ideal: deviceId}` as a hint it ignores under
+    // our other constraints and binds the Windows default instead (reproduced
+    // 2026-12-05 — the array was openable with `{exact}`, yet `{ideal}` returned the
+    // VB-CABLE default). The id comes from the live device list, and a device change
+    // re-resolves, so `exact` only fails if the array vanished — visibly.
     if (array) {
       return {
         deviceId: array.deviceId,
-        strict: false,
+        strict: true,
         label: array.label || 'XVF3800',
         reason: 'auto-array-mic',
       }
@@ -151,7 +157,7 @@ export function resolveAudioInput(
     if (devices.find((device) => device.deviceId === 'default')?.isVbCable) {
       const real = devices.find((device) => !device.isVbCable && !isAliasId(device.deviceId))
       if (real) {
-        return { deviceId: real.deviceId, strict: false, label: real.label || 'Microphone', reason: 'auto-avoid-vb-cable' }
+        return { deviceId: real.deviceId, strict: true, label: real.label || 'Microphone', reason: 'auto-avoid-vb-cable' }
       }
     }
     return { deviceId: null, strict: false, label: 'System default', reason: 'auto-default' }
