@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { DebugView } from './DebugView'
+import { useVoiceSuppressed } from '../voice/suppression'
+import { DebugView, PLAYBACK_WAKE_HOLD_MS } from './DebugView'
 import type { WakeReviewItem } from './types'
 import { mergeQueue } from './wakeReview'
 
@@ -99,6 +100,33 @@ describe('DebugView', () => {
     expect(screen.queryByText('“running errands in athleisure”')).toBeNull()
     expect(likely.getAttribute('aria-pressed')).toBe('true')
     expect(urls[urls.length - 1]).toBe('/api/voice/wake/review?filter=likely_true')
+  })
+
+  it('suspends wake detection while a clip plays and briefly after', async () => {
+    let clip: { onended: (() => void) | null } | null = null
+    vi.stubGlobal('Audio', class {
+      onended: (() => void) | null = null
+      onerror: (() => void) | null = null
+      constructor() { clip = this } // eslint-disable-line @typescript-eslint/no-this-alias
+      play() { return Promise.resolve() }
+      pause() {}
+    })
+    vi.stubGlobal('fetch', vi.fn(() => ok({ recent: [], queue: [item('a1')] })))
+    function Probe() { return <span data-testid="suppressed">{String(useVoiceSuppressed())}</span> }
+    render(<><DebugView apiBaseUrl="" /><Probe /></>)
+    const flag = () => screen.getByTestId('suppressed').textContent
+    expect(flag()).toBe('false')
+    fireEvent.click(await screen.findByRole('button', { name: 'Play clip' }))
+    await waitFor(() => expect(flag()).toBe('true'))
+    vi.useFakeTimers()
+    try {
+      act(() => clip?.onended?.())
+      expect(flag()).toBe('true')
+      act(() => { vi.advanceTimersByTime(PLAYBACK_WAKE_HOLD_MS) })
+      expect(flag()).toBe('false')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('says why a label could not be saved while privacy mode is on', async () => {

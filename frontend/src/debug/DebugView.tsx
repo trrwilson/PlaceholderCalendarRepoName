@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+import { useSuppressVoice } from '../voice/suppression'
 import type { HumanWakeLabel, WakeReviewFilter, WakeReviewItem } from './types'
 import { isWakeReviewSnapshot, mergeQueue } from './wakeReview'
 
@@ -42,6 +43,10 @@ const FILTERS: { id: WakeReviewFilter; label: string; empty: string }[] = [
   { id: 'not_fired', label: 'Didn’t fire', empty: 'No unjudged near-misses.' },
   { id: 'labelled', label: 'Judged', empty: 'Nothing judged yet.' },
 ]
+
+/** Wake detection stays off this long after playback stops: there is no echo
+ * cancellation yet, and the detector scores a rolling window of recent audio. */
+export const PLAYBACK_WAKE_HOLD_MS = 2000
 
 interface RowProps {
   item: WakeReviewItem
@@ -126,6 +131,15 @@ export function DebugView({ apiBaseUrl }: { apiBaseUrl: string }) {
   const [filter, setFilter] = useState<WakeReviewFilter>('queue')
   const [counts, setCounts] = useState<Partial<Record<WakeReviewFilter, number>>>({})
   const shownFilter = useRef<WakeReviewFilter | null>(null)
+  // Playback comes out of the speaker next to the mic, so it would trip the wake
+  // word: suspend detection while a clip plays and briefly after.
+  const [holdWake, setHoldWake] = useState(false)
+  useEffect(() => {
+    if (playing) { setHoldWake(true); return }
+    const timer = setTimeout(() => setHoldWake(false), PLAYBACK_WAKE_HOLD_MS)
+    return () => clearTimeout(timer)
+  }, [playing])
+  useSuppressVoice(playing !== null || holdWake)
   const judged = useRef(new Set<string>())
   const audio = useRef<HTMLAudioElement | null>(null)
 
