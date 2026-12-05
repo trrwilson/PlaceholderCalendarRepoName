@@ -153,7 +153,13 @@ stop uvicorn first.
   while a reply plays, so it is no route to barge-in either (2026-12-05 trial).
 - **Level is set on the device, ahead of the 16-bit USB stream:**
   `AUDIO_MGR_MIC_GAIN 90` (factory on this unit: 10; Seeed's own tuning uses 90)
-  and `AEC_ASROUTGAIN 3`. At gain 5, speech at ~12 ft peaked 0.34–0.41, but close-range speech clipped and no clipped wake phrase was ever recognised (2026-12-01 trace: 0 of 8), so it was lowered to 3 (−4.4 dB).
+  and `AEC_ASROUTGAIN 1`. At gain 5, speech at ~12 ft peaked 0.34–0.41, but close-range speech clipped and no clipped wake phrase was ever recognised (2026-12-01 trace: 0 of 8), so it was lowered to 3 (−4.4 dB).
+  **Since all six channels carry the beam (2026-12-05), the browser gets about 3× the
+  device level** (+9.2 to +9.8 dB measured, Edge vs a direct recording at the same moment):
+  the down-mix weights each channel about 0.5. So `ASROUTGAIN` went 3 → 1 to keep the
+  browser level, and every threshold tuned against it, where it was. At 3 the kiosk
+  clipped (`peak: 1`), and transcription and endpointing degraded. Change the channel
+  routing and this gain together.
   `MIC_INPUT_GAIN_DB` stays `0`, so this is still one gain in the chain, just
   upstream of the browser.
 - The `PP_*` AGC / noise-suppression parameters act only on the communications
