@@ -81,7 +81,9 @@ The `getUserMedia` constraints are deliberate and each has a reason:
 
 - **Microphone and speaker path: a Seeed reSpeaker XVF3800 circular array**
   (USB-C, directly into `sartra-server`). Windows sees it as "Echo Cancelling
-  Speakerphone (reSpeaker Flex XVF3800 C16K6Ch)" for both capture and render.
+  Speakerphone (reSpeaker XVF3800 4-Mic Array)" for both capture and render
+  (firmware `v2.1.1_16k6ch` since 2026-12-05; before that the shipped "Flex …
+  C16K6Ch" v1.0.0 build).
   It beamforms and cancels echo on the device, using what is played *through it*
   as the echo reference.
 - **The XVF3800's headphone jack feeds the monitor's speakers.** So the appliance
@@ -108,18 +110,37 @@ The `getUserMedia` constraints are deliberate and each has a reason:
 
 The XVF3800 has its own DSP and gain stages, set over USB control with Seeed's
 host tool (`python_control/xvf_host.py` in
-`respeaker/reSpeaker_XVF3800_USB_4MIC_ARRAY`; the Windows `xvf_host.exe` only
-finds PID `0x001A`, this "Flex" unit is `0x001E`, so pass `--pid 0x001E`). Values
+`respeaker/reSpeaker_XVF3800_USB_4MIC_ARRAY`; the v2.1.1 firmware is PID `0x001A`,
+the tool's default; the original Flex build was `0x001E`). Values
 are saved to the array's flash with `SAVE_CONFIGURATION 1` and survive a power
-cycle; `CLEAR_CONFIGURATION 1` + reboot restores factory.
+cycle, and survived the 2026-12-05 reflash; `CLEAR_CONFIGURATION 1` + reboot restores factory.
+The USB control interface is single-owner: while the backend's telemetry
+(`xvf_telemetry.py`) holds it, `xvf_host.py` and `dfu-util` get "Access denied" —
+stop uvicorn first.
 
-- **Capture the ASR beam, not the communications beam.** The array's left output
-  is the call-oriented channel (AEC + beamformer + post-processing: AGC, noise
-  suppression, limiter); the right is the ASR output of the auto-selected beam.
-  Windows hands the browser one channel duplicated, so the ASR beam is routed to
-  *both*: `AUDIO_MGR_OP_L 7 3` (factory: `8 0`). On the communications channel,
-  wake words were missed and transcripts garbled; on the ASR beam, far-field
-  transcripts came back clean.
+- **Every USB capture channel must carry the ASR beam.** The 6-channel firmware sends
+  the two configured outputs (L, R) plus four channels that default to the **raw,
+  unprocessed mics**. The browser cannot pick a channel: Windows/Edge give a page at
+  most two channels, already mixed down from all six. With the factory routing, the
+  kiosk heard the beam *averaged with the raw mics*. During a reply the raw echo
+  dominated, which made barge-in nearly impossible, and every wake score, level and
+  capture before 2026-12-05 was taken on that mix (diagnosed by fitting kiosk wake
+  clips against a direct 6-channel recording: about 0.5 × each channel, 96–99%
+  explained). So the routing is: `AUDIO_MGR_OP_L 7 3`, `AUDIO_MGR_OP_R 7 3`, and
+  `AUDIO_MGR_OP_CH3`…`CH6 7 3` (the CH3–6 commands need firmware v2.1.0 or later;
+  the v1.0.0 Flex build refused them). To record raw mics for analysis, route
+  CH3–6 back temporarily (factory: `0 0`, `0 1`, `1 2`, `1 3`), record directly
+  (not through the browser), then restore `7 3`. **Rollback:** reflash with
+  `dfu-util -R -e -a 1 -D <image>` (images are in Seeed's repo under
+  `xmos_firmwares/usb/`).
+- **Capture the ASR beam, not the communications beam.** The communications output
+  (`8 0`, the factory L) is the call-oriented channel: AEC + beamformer +
+  post-processing (AGC, noise suppression, limiter, echo suppression). The ASR
+  output (`7 3`) is the auto-selected beam after AEC, with no post-processing. On the
+  communications channel, wake words were missed and transcripts garbled; on the ASR
+  beam, far-field transcripts came back clean (measured 2026-12-01, through the
+  mix above). The communications channel's echo suppression mutes the whole channel
+  while a reply plays, so it is no route to barge-in either (2026-12-05 trial).
 - **Level is set on the device, ahead of the 16-bit USB stream:**
   `AUDIO_MGR_MIC_GAIN 90` (factory on this unit: 10; Seeed's own tuning uses 90)
   and `AEC_ASROUTGAIN 3`. At gain 5, speech at ~12 ft peaked 0.34–0.41, but close-range speech clipped and no clipped wake phrase was ever recognised (2026-12-01 trace: 0 of 8), so it was lowered to 3 (−4.4 dB).

@@ -25,7 +25,9 @@ from typing import Any, Protocol
 from app.voice.trace import note
 
 _VID = 0x2886
-_PID = 0x001E  # 6-channel firmware; xvf_host's default 0x001A is the 2-channel one
+# Seeed v2.1.x firmware enumerates as 0x001A; the original "Flex" 6-channel firmware
+# (v1.0.0, pre-2026-12-05) was 0x001E. Either is accepted so a reflash can go either way.
+_PIDS = (0x001A, 0x001E)
 _HISTORY_S = 8.0
 
 # name: (resid, cmdid, count, struct code) — from Seeed's python_control/xvf_host.py.
@@ -65,9 +67,13 @@ class _UsbReader:
         import libusb_package  # type: ignore[import-not-found]
         import usb.util  # type: ignore[import-not-found]
 
-        dev = libusb_package.find(idVendor=_VID, idProduct=_PID)
+        dev = next(
+            (d for pid in _PIDS if (d := libusb_package.find(idVendor=_VID, idProduct=pid))),
+            None,
+        )
         if dev is None:
-            raise RuntimeError(f"no XVF3800 at {_VID:04x}:{_PID:04x}")
+            pids = "/".join(f"{pid:04x}" for pid in _PIDS)
+            raise RuntimeError(f"no XVF3800 at {_VID:04x}:{pids}")
         self._dev = dev
         self._request = (
             usb.util.CTRL_IN | usb.util.CTRL_TYPE_VENDOR | usb.util.CTRL_RECIPIENT_DEVICE
