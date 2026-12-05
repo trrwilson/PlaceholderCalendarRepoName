@@ -108,6 +108,32 @@ describe('resolveAudioInput', () => {
     })
   })
 
+  it("auto skips Chromium's alias entries, which carry the array's label", () => {
+    // Enumeration order seen on the kiosk after the 2026-12-05 reflash: the
+    // "communications" alias (labelled with the array) came first, and Edge bound
+    // it to the Windows default — a VB-CABLE.
+    const communications = device({
+      deviceId: 'communications',
+      label: 'Communications - Echo Cancelling Speakerphone (reSpeaker XVF3800 4-Mic Array)',
+      isArrayMic: true,
+    })
+    const defaultCable = device({ deviceId: 'default', label: 'Default - CABLE Output (VB-Audio Virtual Cable)', isVbCable: true })
+    const realArray = device({ deviceId: 'xvf2', label: 'Echo Cancelling Speakerphone (reSpeaker XVF3800 4-Mic Array)', isArrayMic: true })
+    expect(resolveAudioInput({ mode: 'auto' }, [communications, defaultCable, mic, realArray])).toMatchObject({
+      deviceId: 'xvf2',
+      reason: 'auto-array-mic',
+    })
+  })
+
+  it('auto steps off a VB-CABLE OS default when the array is absent', () => {
+    const defaultCable = device({ deviceId: 'default', label: 'Default - CABLE Output (VB-Audio Virtual Cable)', isVbCable: true })
+    expect(resolveAudioInput({ mode: 'auto' }, [defaultCable, cable, mic])).toMatchObject({
+      deviceId: 'mic',
+      strict: false,
+      reason: 'auto-avoid-vb-cable',
+    })
+  })
+
   it('auto never picks a VB-CABLE input — without the array it defers to the OS', () => {
     expect(resolveAudioInput({ mode: 'auto' }, [mic, cable])).toMatchObject({
       deviceId: null,

@@ -57,7 +57,18 @@ export interface ResolvedAudioInput {
   strict: boolean
   /** Human-readable summary, for diagnostics and logs. */
   label: string
-  reason: 'auto-array-mic' | 'auto-default' | 'selected' | 'selected-by-label' | 'selected-missing'
+  reason:
+    | 'auto-array-mic'
+    | 'auto-avoid-vb-cable'
+    | 'auto-default'
+    | 'selected'
+    | 'selected-by-label'
+    | 'selected-missing'
+}
+
+/** Chromium's alias entries, which share the label of the device they stand for. */
+function isAliasId(deviceId: string): boolean {
+  return deviceId === 'default' || deviceId === 'communications'
 }
 
 /** Read the microphone choice from localStorage; `auto` when unset or unreadable. */
@@ -121,13 +132,26 @@ export function resolveAudioInput(
   devices: AudioInputDevice[],
 ): ResolvedAudioInput {
   if (selection.mode === 'auto') {
-    const array = devices.find((device) => device.isArrayMic)
+    // Chromium's "default" / "communications" entries are aliases that carry the
+    // aliased device's label ("Communications - Echo Cancelling Speakerphone (…XVF3800…)").
+    // Requesting one by id does not reliably bind that device — Edge resolved
+    // `{ideal: 'communications'}` to the Windows default recording device (a VB-CABLE)
+    // on 2026-12-05 — so match the array on its real endpoint only.
+    const array = devices.find((device) => device.isArrayMic && !isAliasId(device.deviceId))
     if (array) {
       return {
         deviceId: array.deviceId,
         strict: false,
         label: array.label || 'XVF3800',
         reason: 'auto-array-mic',
+      }
+    }
+    // Without the array, defer to the OS — unless its default is a VB-CABLE, which
+    // carries no room audio at all.
+    if (devices.find((device) => device.deviceId === 'default')?.isVbCable) {
+      const real = devices.find((device) => !device.isVbCable && !isAliasId(device.deviceId))
+      if (real) {
+        return { deviceId: real.deviceId, strict: false, label: real.label || 'Microphone', reason: 'auto-avoid-vb-cable' }
       }
     }
     return { deviceId: null, strict: false, label: 'System default', reason: 'auto-default' }

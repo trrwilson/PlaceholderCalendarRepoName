@@ -102,6 +102,16 @@ The `getUserMedia` constraints are deliberate and each has a reason:
   Settings → Speaker must name the DP output explicitly — "Automatic" prefers the
   XVF3800 render endpoint, whose jack is unconnected — and the Windows default
   output is that same dead jack.
+- **Windows settings per endpoint (mmsys.cpl), re-check after any reflash.** A
+  reflash that changes the USB identity makes Windows create *new* capture and render
+  endpoints with default settings (2026-12-05):
+  - **Audio enhancements off** on both of the array's endpoints (Properties →
+    Advanced). With them on, the shared-mode stream the browser gets came through
+    20–40 dB down and wake fired, but every turn was silent to the voice provider.
+  - **Default recording device:** make it the array. The leftover VB-CABLE was the
+    Windows default, and `"communications"` / `"default"` alias requests landed on it.
+    "Automatic" (`audioInput.ts`) now skips the aliases and steps off a VB-CABLE
+    default, but a correct Windows default removes the trap entirely.
 - Browser `echoCancellation` is still requested on top of the device's own AEC.
   If replies clip the start of a barge-in or sound pumped, try it off before
   touching gain.
