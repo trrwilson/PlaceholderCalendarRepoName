@@ -7,16 +7,24 @@ export function isWakeReviewSnapshot(value: unknown): value is WakeReviewSnapsho
   return !!snap && Array.isArray(snap.recent) && Array.isArray(snap.queue)
 }
 
-/** Probe once whether the backend serves wake review; the dock hides the tab otherwise. */
+/** Re-probed on a timer (not once at load): a probe that lands while the
+ * backend is still restarting must not hide the tab until the next reload. */
+export const WAKE_REVIEW_PROBE_MS = 30_000
+
+/** Whether the backend serves wake review; the dock hides the tab otherwise. */
 export function useWakeReviewAvailable(apiBaseUrl: string): boolean {
   const [available, setAvailable] = useState(false)
   useEffect(() => {
     let live = true
-    fetch(`${apiBaseUrl}/api/voice/wake/review`)
-      .then(async (response) => (response.ok ? response.json() : null))
-      .then((body) => { if (live) setAvailable(isWakeReviewSnapshot(body)) })
-      .catch(() => { if (live) setAvailable(false) })
-    return () => { live = false }
+    const probe = () => {
+      fetch(`${apiBaseUrl}/api/voice/wake/review`)
+        .then(async (response) => (response.ok ? response.json() : null))
+        .then((body) => { if (live) setAvailable(isWakeReviewSnapshot(body)) })
+        .catch(() => { if (live) setAvailable(false) })
+    }
+    probe()
+    const timer = window.setInterval(probe, WAKE_REVIEW_PROBE_MS)
+    return () => { live = false; window.clearInterval(timer) }
   }, [apiBaseUrl])
   return available
 }
