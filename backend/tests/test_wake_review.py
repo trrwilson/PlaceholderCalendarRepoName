@@ -77,6 +77,8 @@ def test_judging_and_undo(tmp_path: Path) -> None:
     undone = set_human(settings, stem, None)
     assert undone and undone["human_label"] is None and undone["needs_review"]
     assert set_human(settings, "../etc/passwd", "true_wake") is None
+    catted = set_human(settings, stem, "cat")
+    assert catted and catted["human_label"] == "cat" and not catted["needs_review"]
 
 
 def _env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, **extra: str) -> None:

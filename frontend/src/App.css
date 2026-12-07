@@ -781,6 +781,7 @@ body { transition: background-color .4s ease, color .4s ease; }
 .wake-clip { display: grid; grid-template-columns: minmax(0, 1fr) max-content; align-items: center; gap: clamp(10px, .8vw, 26px); padding: clamp(10px, .7vw, 22px); border: 2px solid var(--hairline); border-left-width: 8px; border-radius: 14px; background: var(--warm); }
 .wake-clip.is-accepted { border-color: var(--fern); background: var(--fern-tint); }
 .wake-clip.is-rejected { border-color: var(--coral); background: var(--coral-tint); }
+.wake-clip.is-cat { border-color: var(--ocean); background: var(--ocean-tint); }
 .wake-clip-meta { display: flex; flex-wrap: wrap; gap: .3em .9em; margin: 0 0 .3em; color: var(--ink-soft); font-size: .9em; }
 .wake-clip-meta strong { color: var(--ink); }
 .wake-clip-doubt { color: var(--alert-strong); font-weight: 600; }
@@ -794,6 +795,8 @@ body { transition: background-color .4s ease, color .4s ease; }
 .wake-accept[aria-pressed='true'] { color: #fff; border-color: var(--fern-solid); background: var(--fern-solid); }
 .wake-reject { color: var(--coral-solid); }
 .wake-reject[aria-pressed='true'] { color: #fff; border-color: var(--coral-solid); background: var(--coral-solid); }
+.wake-cat { color: var(--ocean-text); }
+.wake-cat[aria-pressed='true'] { color: var(--ocean-text); border-color: var(--ocean); background: var(--ocean-tint); }
 .wake-info span { font-family: Georgia, serif; font-style: italic; }
 .wake-info-sheet { display: flex; flex-direction: column; max-height: 88vh; width: min(1100px, 92vw); }
 .wake-info-sheet .detail-actions button { min-height: var(--debug-touch); }

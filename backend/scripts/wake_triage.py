@@ -78,7 +78,7 @@ def load_sessions(session_dir: Path) -> dict[str, tuple[Path, dict[str, Any]]]:
 
 def conflicts(row: dict[str, Any]) -> bool:
     auto, human = row["auto_label"], row["human_label"]
-    if human == "false_wake" and auto == "likely_true":
+    if human in ("false_wake", "cat") and auto == "likely_true":
         return True
     if human:
         return False
@@ -88,7 +88,7 @@ def conflicts(row: dict[str, Any]) -> bool:
 
 
 def priority(row: dict[str, Any]) -> tuple[int, float]:
-    if row["auto_label"] == "likely_false" or row["human_label"] == "false_wake":
+    if row["auto_label"] == "likely_false" or row["human_label"] in ("false_wake", "cat"):
         rank = 0
     elif row["auto_label"] == "probable_miss":
         rank = 1

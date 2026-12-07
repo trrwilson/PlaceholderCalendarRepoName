@@ -1035,7 +1035,7 @@ class WakeReviewItem(BaseModel):
     reply: str = ""
     auto_label: str | None = None
     signals: list[str] = Field(default_factory=list)
-    human_label: Literal["true_wake", "false_wake"] | None = None
+    human_label: Literal["true_wake", "false_wake", "cat"] | None = None
     gate_decision: str | None = None
     needs_review: bool = False
     has_session_audio: bool = False
@@ -1057,7 +1057,7 @@ class WakeReviewSnapshot(BaseModel):
 class WakeReviewLabel(BaseModel):
     """A person's judgment on a clip; ``null`` clears it (undo)."""
 
-    label: Literal["true_wake", "false_wake"] | None = None
+    label: Literal["true_wake", "false_wake", "cat"] | None = None
 
 
 class WakeVerdict(BaseModel):

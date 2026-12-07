@@ -57,17 +57,30 @@ interface RowProps {
   onInfo: () => void
 }
 
+const VERDICT = { true_wake: 'accepted', false_wake: 'rejected', cat: 'cat' } as const
+const VERDICT_TEXT = { accepted: '✓ Accepted', rejected: '✕ Rejected', cat: '🐱 Cat' } as const
+
+/** Cat head outline in the buttons' currentColor, so it themes like ✓ / ✕. */
+function CatIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden focusable="false" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 3l4 4.5a9 9 0 0 1 8 0L20 3v9a8 8 0 0 1-16 0z" />
+      <path d="M9 12v.5M15 12v.5M11 15.5l1 .8 1-.8M2 15l4 .5M2 18l4-.8M22 15l-4 .5M22 18l-4-.8" />
+    </svg>
+  )
+}
+
 function ClipRow({ item, playing, busy, onPlay, onJudge, onInfo }: RowProps) {
   const doubts = item.signals.map((signal) => SIGNAL_TEXT[signal]).filter(Boolean)
   if (item.auto_label === 'likely_true' && item.gate_decision === 'reject') doubts.push('gate rejected')
-  const verdict = item.human_label === 'true_wake' ? 'accepted' : item.human_label === 'false_wake' ? 'rejected' : null
+  const verdict = item.human_label ? VERDICT[item.human_label] : null
   return (
     <li className={`wake-clip${verdict ? ` is-${verdict}` : ''}`}>
       <div className="wake-clip-text">
         <p className="wake-clip-meta">
           <strong>{formatWhen(item.captured_at)}</strong>
           {item.score !== null && <span>score {item.score.toFixed(2)}</span>}
-          <span>{verdict ? (verdict === 'accepted' ? '✓ Accepted' : '✕ Rejected') : AUTO_TEXT[item.auto_label ?? ''] ?? 'Unlabelled'}</span>
+          <span>{verdict ? VERDICT_TEXT[verdict] : AUTO_TEXT[item.auto_label ?? ''] ?? 'Unlabelled'}</span>
           {!verdict && doubts.length > 0 && <span className="wake-clip-doubt">{doubts.join(', ')}</span>}
         </p>
         <p className={`wake-clip-transcript${item.transcript ? '' : ' is-empty'}`}>{item.transcript ? `“${item.transcript}”` : 'No speech transcribed'}</p>
@@ -76,6 +89,7 @@ function ClipRow({ item, playing, busy, onPlay, onJudge, onInfo }: RowProps) {
         <button className="wake-action wake-play" onClick={onPlay} aria-pressed={playing} aria-label={playing ? 'Stop' : 'Play clip'}>{playing ? '■' : '▶'}</button>
         <button className="wake-action wake-accept" onClick={() => onJudge('true_wake')} disabled={busy} aria-pressed={item.human_label === 'true_wake'} aria-label={item.human_label === 'true_wake' ? 'Undo accept' : 'Accept: real wake'}>✓</button>
         <button className="wake-action wake-reject" onClick={() => onJudge('false_wake')} disabled={busy} aria-pressed={item.human_label === 'false_wake'} aria-label={item.human_label === 'false_wake' ? 'Undo reject' : 'Reject: false wake'}>✕</button>
+        <button className="wake-action wake-cat" onClick={() => onJudge('cat')} disabled={busy} aria-pressed={item.human_label === 'cat'} aria-label={item.human_label === 'cat' ? 'Undo cat' : 'Cat (rejected)'}><CatIcon /></button>
         <button className="wake-action wake-info" onClick={onInfo} aria-label="Clip details"><span aria-hidden>i</span></button>
       </div>
     </li>

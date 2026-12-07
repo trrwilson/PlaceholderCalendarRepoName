@@ -1,7 +1,7 @@
 // Mirrors WakeReviewItem / WakeReviewSnapshot / WakeReviewLabel in
 // backend/app/models.py — change both sides in the same commit. snake_case.
 
-export type HumanWakeLabel = 'true_wake' | 'false_wake'
+export type HumanWakeLabel = 'true_wake' | 'false_wake' | 'cat'
 export type WakeReviewFilter = 'queue' | 'unlabelled' | 'likely_true' | 'likely_false' | 'unsure' | 'not_fired' | 'labelled'
 
 export interface WakeReviewItem {

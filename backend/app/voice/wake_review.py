@@ -5,7 +5,8 @@ fired clip to the voice turn it opened (``voice_debug_capture_dir``) — by
 ``wake_candidate_id``, or by the ``backfill.session_file`` an old clip carries.
 Serves the latest activations plus one filtered list (:data:`FILTERS`; the
 review queue, :func:`needs_review`, by default), and
-writes ``label.human`` (``true_wake`` / ``false_wake``, or clears it to undo).
+writes ``label.human`` (``true_wake`` / ``false_wake`` / ``cat``, a just-for-fun
+reject, or clears it to undo).
 Clips are addressed by file stem, so old clips with no candidate id work too.
 """
 
@@ -22,7 +23,7 @@ from app.voice.wake_labels import read_sidecar, sidecar_lock, write_sidecar
 CLIP_STEM = r"^\d{8}-\d{6}-\d{3}-\d{3}-(?:fired|cand)(?:-[A-Za-z0-9]{1,40})?$"
 REVIEW_SIGNALS = {"no-wake-phrase", "marginal-score"}
 SESSION_WINDOW_S = 60.0
-HUMAN_LABELS = ("true_wake", "false_wake")
+HUMAN_LABELS = ("true_wake", "false_wake", "cat")  # cat: for fun; trains as false_wake
 
 
 def needs_review(label: dict[str, Any], gate: dict[str, Any]) -> bool:
