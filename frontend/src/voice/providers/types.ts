@@ -34,9 +34,11 @@ export type VoiceEvent =
   // The provider's own VAD heard the user start / stop speaking (`endpointing`
   // `hybrid` or `provider`). In `hybrid` mode `speech-stopped` is the primary
   // end-of-turn signal and the `useVoiceSession` mic-level check is the backstop;
-  // in `client` mode these never arrive. See EndpointingMode.
-  | { type: 'speech-started' }
-  | { type: 'speech-stopped' }
+  // in `client` mode these never arrive. See EndpointingMode. `audio_ms`, when the
+  // provider reports it, is the VAD's offset into this session's input audio
+  // (start for `speech-started`, end for `speech-stopped`).
+  | { type: 'speech-started'; audio_ms?: number }
+  | { type: 'speech-stopped'; audio_ms?: number }
   | { type: 'user-transcript'; text: string; final: boolean }
   | { type: 'assistant-transcript'; text: string }
   | { type: 'audio'; data: string }

@@ -60,6 +60,9 @@ interface CaptureMeta {
   stopAfterReplyS?: number | null
   /** Tool calls the model made this turn, with what they returned. */
   toolCalls?: { name: string; args: Record<string, unknown>; result: Record<string, unknown> }[]
+  /** The turn's end-of-speech record (`useVoiceSession`): end reason, provider
+   *  VAD timings and offsets, gate/floor levels. Mutated in place as the turn runs. */
+  endpoint?: Record<string, unknown>
 }
 
 interface Capture extends CaptureMeta {
@@ -158,7 +161,9 @@ export class VoiceDebugRecorder {
   }
 
   /** Attach provider/model (known once the grant is in) or the final transcript/outcome. */
-  note(patch: Partial<Pick<CaptureMeta, 'provider' | 'model' | 'outcome' | 'failureKind' | 'transcript'>>): void {
+  note(
+    patch: Partial<Pick<CaptureMeta, 'provider' | 'model' | 'outcome' | 'failureKind' | 'transcript' | 'endpoint'>>,
+  ): void {
     if (this.current) Object.assign(this.current, patch)
   }
 
@@ -240,6 +245,7 @@ export class VoiceDebugRecorder {
       wake_candidate_id: capture.wakeCandidateId ?? null,
       stop_kind: capture.stopKind ?? null,
       stop_after_reply_s: capture.stopAfterReplyS ?? null,
+      endpoint: capture.endpoint ?? null,
     })
     void fetch(capture.uploadUrl, {
       method: 'POST',

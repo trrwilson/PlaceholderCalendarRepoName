@@ -673,6 +673,30 @@ def test_debug_capture_writes_a_wav_and_json_sidecar(client: TestClient, capture
     assert "wav_base64" not in meta
 
 
+def test_debug_capture_keeps_the_endpoint_record_and_traces_it(
+    client: TestClient, capture_env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+
+    import app.voice.trace as trace
+
+    lines: list[str] = []
+    monkeypatch.setattr(trace, "note", lines.append)
+    endpoint = {
+        "reason": "server-vad-pending",
+        "turn_end_ms": 410,
+        "vad_stop_audio_ms": [1250, 3100],
+    }
+    response = client.post("/api/voice/debug/capture", json=_capture_payload(endpoint=endpoint))
+    assert response.status_code == 200
+
+    meta = json.loads(next(capture_env.glob("*.json")).read_text())
+    assert meta["endpoint"] == endpoint
+    assert lines == [
+        "endpoint: wake reason=server-vad-pending turn_end_ms=410 vad_stop_audio_ms=[1250, 3100]"
+    ]
+
+
 def test_debug_capture_prunes_to_the_keep_limit(
     client: TestClient, capture_env, monkeypatch: pytest.MonkeyPatch
 ) -> None:

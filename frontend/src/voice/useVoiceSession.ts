@@ -24,6 +24,7 @@ import type {
 } from './types'
 import { readBargeInPref, writeBargeInPref } from './wake/bargeIn'
 import type { WakeEvent } from './wake/detector'
+import { lastVoicedAfter, prerollProfile, roomFloorBefore } from './wake/prerollLevels'
 import { useWakeWord } from './wake/useWakeWord'
 
 const MAX_CONSECUTIVE_FAILURES = 3
@@ -223,6 +224,18 @@ const WAKE_CONTENT_FRAMES = 3
  * than `AEC_SETTLE_MS` so a keyword tail bleeding into the first frames does not
  * dominate the estimate (the sample is a per-frame minimum). */
 const WAKE_FLOOR_WINDOW_MS = 600
+/** Voice Live's `silence_duration_ms` (backend `relay.py`,
+ * `voice_live_turn_detection`). A `speech-stopped` offset (`audio_end_ms`) is
+ * stamped after this trailing silence, so the speech itself ended this much
+ * earlier. Keep the two in step. */
+const PROVIDER_VAD_SILENCE_MS = 500
+/** Wake turn: a provider `speech-stopped` whose speech ended at least this far
+ * past the keyword's end carried a command, not only the keyword. The keyword's
+ * end is estimated from the wake fire, which already lags the spoken word, so
+ * the estimate errs late (towards ignoring a stop) and the margin stays small. */
+const KEYWORD_STOP_MARGIN_MS = 250
+
+const round4 = (value: number) => Math.round(value * 10_000) / 10_000
 /** Token requests for a wake turn carry this surface so the backend clamps the
  * grant to `hybrid` endpointing — the client must own the answer trigger to
  * withhold it for an empty turn. */
@@ -436,6 +449,30 @@ export function useVoiceSession({
    *  (see `SILENCE_RESET_FRAMES`). Reset per turn and whenever a frame falls
    *  back under the gate. */
   const aboveGateRunRef = useRef(0)
+  /** Wake turn: `performance.now()` of the detector fire, and the keyword's end
+   *  as an offset into this session's input audio (the flushed pre-roll starts
+   *  at 0; -1 when unknown). Lets a provider VAD offset be placed relative to
+   *  the keyword. */
+  const wakeFiredAtRef = useRef(0)
+  const keywordEndAudioMsRef = useRef(-1)
+  /** The provider VAD's last word on whether the user is speaking (tracked even
+   *  while the content gate ignores its events). */
+  const vadSpeakingRef = useRef(false)
+  /** Wake turn, content gate still open: the provider reported a stop whose
+   *  speech ran past the keyword, with no `speech-started` since, so the command
+   *  already finished. Ends the turn as soon as a transcript confirms it. */
+  const pendingStopRef = useRef(false)
+  /** Set when that confirmation lands before the turn is `listening` (a fast
+   *  transcript during connect); the handoff ends the turn instead. */
+  const endOnListenRef = useRef(false)
+  /** Wake turn, gate still open: when content-level audio (pre-roll past the
+   *  keyword, or live mic) was last heard, and the loudest live frame. Seed the
+   *  end-of-speech state when a transcript opens the gate, instead of "now". */
+  const lastAboveBarAtRef = useRef(0)
+  const awaitingPeakRef = useRef(0)
+  /** One end-of-speech record per turn for the debug capture / voice trace;
+   *  times are ms since activation (`turnOpenedAtRef`). */
+  const endpointRef = useRef<Record<string, unknown>>({})
 
   const clearWatchdog = useCallback(() => {
     if (watchdogRef.current) {
@@ -451,25 +488,100 @@ export function useVoiceSession({
     }
   }, [])
 
+  const sinceActivation = useCallback(
+    (at: number = performance.now()) => Math.round(at - turnOpenedAtRef.current),
+    [],
+  )
+  const recordEndpoint = useCallback((key: string, value: unknown) => {
+    endpointRef.current[key] = value
+  }, [])
+  const appendEndpoint = useCallback((key: string, value: unknown) => {
+    const list = endpointRef.current[key]
+    if (Array.isArray(list)) list.push(value)
+    else endpointRef.current[key] = [value]
+  }, [])
+
   /** Content speech (past the keyword) is now flowing on a wake turn: stop
    *  ignoring provider VAD and the mic-RMS endpointer, and let the turn endpoint
-   *  normally from here. */
-  const clearContentGate = useCallback(() => {
-    if (!awaitingContentRef.current) return
-    awaitingContentRef.current = false
-    contentSpeechSeenRef.current = true
-    wakeContentRunRef.current = 0
-    // The wake floor window sampled the same room tone; carry it over so the
-    // end-of-speech gate below is lifted off a noisy far-field feed from frame one.
-    noiseFloorRef.current = Math.min(noiseFloorRef.current, wakeFloorRef.current)
-    // Content speech was heard — the user has started talking. Arm the normal
-    // end-of-speech state so a provider `speech-stopped` (or the mic-RMS hold)
-    // from here can finalise the turn; the keyword→command gap is behind us.
-    spokeRef.current = true
-    lastVoiceAtRef.current = performance.now()
-    clearContentTimeout()
-    timelineRef.current?.mark('wake-content-detected')
-  }, [clearContentTimeout])
+   *  normally from here. `via` is what proved it: a run of live-mic frames, or a
+   *  final transcript past the wake phrase. */
+  const clearContentGate = useCallback(
+    (via: 'mic' | 'transcript') => {
+      if (!awaitingContentRef.current) return
+      awaitingContentRef.current = false
+      contentSpeechSeenRef.current = true
+      wakeContentRunRef.current = 0
+      // The wake floor window sampled the same room tone; carry it over so the
+      // end-of-speech gate below is lifted off a noisy far-field feed from frame one.
+      noiseFloorRef.current = Math.min(noiseFloorRef.current, wakeFloorRef.current)
+      // Content speech was heard — the user has started talking. Arm the normal
+      // end-of-speech state so a provider `speech-stopped` (or the mic-RMS hold)
+      // from here can finalise the turn; the keyword→command gap is behind us.
+      spokeRef.current = true
+      const now = performance.now()
+      if (via === 'mic') {
+        // They are talking on the live mic right now; any earlier provider stop is stale.
+        lastVoiceAtRef.current = now
+        pendingStopRef.current = false
+      } else if (vadSpeakingRef.current) {
+        // The provider hears them still talking: its `speech-stopped` ends the turn.
+        serverVadSeenRef.current = true
+        lastVoiceAtRef.current = now
+      } else {
+        // A transcript lands well after the words. Measure the silence hold from
+        // when content-level audio was last actually heard (pre-roll or live mic),
+        // not from the transcript's arrival, which stamped a fresh full backstop
+        // onto every transcript-opened wake turn.
+        lastVoiceAtRef.current = Math.max(lastAboveBarAtRef.current, listenStartRef.current)
+        if (awaitingPeakRef.current > 0) {
+          speechLevelRef.current = Math.min(
+            Math.max(speechLevelRef.current, awaitingPeakRef.current),
+            SPEECH_LEVEL_CEILING,
+          )
+        }
+      }
+      clearContentTimeout()
+      recordEndpoint('gate_open', via)
+      recordEndpoint('gate_open_ms', sinceActivation(now))
+      timelineRef.current?.mark('wake-content-detected', { via })
+      // The provider already reported the command's end while the gate was shut,
+      // and nothing since says they resumed: the turn is over.
+      if (via === 'transcript' && pendingStopRef.current && !vadSpeakingRef.current) {
+        pendingStopRef.current = false
+        if (statusRef.current === 'listening') endUserTurnRef.current('server-vad-pending')
+        else endOnListenRef.current = true
+      }
+    },
+    [clearContentTimeout, recordEndpoint, sinceActivation],
+  )
+
+  /** Wake turn: place the keyword in the flushed pre-roll and read its levels,
+   *  which never pass through `handleLevel`. Seeds the room floor from audio
+   *  before the keyword (live-mic frames may already be the command) and the
+   *  last time content-level speech was heard after it. */
+  const seedFromPreroll = useCallback(
+    (chunks: string[], sampleRate: number) => {
+      const profile = prerollProfile(chunks, sampleRate, micSource.inputGainLinear ?? 1)
+      recordEndpoint('preroll_ms', Math.round(profile.durationMs))
+      if (!wakeFiredAtRef.current || !profile.durationMs) return
+      const flushedAt = performance.now()
+      const keywordEnd = Math.max(0, profile.durationMs - (flushedAt - wakeFiredAtRef.current))
+      keywordEndAudioMsRef.current = keywordEnd
+      recordEndpoint('keyword_end_audio_ms', Math.round(keywordEnd))
+      const room = roomFloorBefore(profile, keywordEnd)
+      if (Number.isFinite(room)) wakeFloorRef.current = Math.min(wakeFloorRef.current, room)
+      const floor = Number.isFinite(room)
+        ? Math.min(Math.max(room, SPEECH_RMS_FLOOR), WAKE_FLOOR_CEILING)
+        : SPEECH_RMS
+      const bar = Math.max(WAKE_CONTENT_RMS, floor * WAKE_CONTENT_FLOOR_MULT)
+      const voicedEnd = lastVoicedAfter(profile, keywordEnd + KEYWORD_STOP_MARGIN_MS, bar)
+      if (voicedEnd !== null) {
+        lastAboveBarAtRef.current = flushedAt - (profile.durationMs - voicedEnd)
+        recordEndpoint('preroll_voice_end_audio_ms', voicedEnd)
+      }
+    },
+    [recordEndpoint],
+  )
 
   const holdReplyRef = useRef(false)
   // The interim wake gate said `hold`: the command must also open with "…control".
@@ -617,7 +729,10 @@ export function useVoiceSession({
             withoutWakePhrase(event.text).length > 0
           ) {
             transcriptConfirmedRef.current = true
-            clearContentGate()
+            clearContentGate('transcript')
+          }
+          if (event.final && endpointRef.current.transcript_final_ms === undefined) {
+            recordEndpoint('transcript_final_ms', sinceActivation())
           }
           if (event.final) {
             // Full transcript-so-far from the provider — replace, don't append,
@@ -638,6 +753,7 @@ export function useVoiceSession({
         case 'audio': {
           armWatchdog()
           voiceDebugRecorder.markReplyStart()
+          if (endpointRef.current.first_audio_ms === undefined) recordEndpoint('first_audio_ms', sinceActivation())
           // Enqueue first; only mark the sink busy if a buffer was actually
           // scheduled, so a decode failure can't wedge the turn in 'speaking'.
           const queued = sinkRef.current?.enqueue(event.data) ?? false
@@ -752,7 +868,12 @@ export function useVoiceSession({
           // On a wake turn the flushed pre-roll carries the keyword; the
           // provider VAD hears *that* first. Ignore it until real content speech
           // has opened the gate (docs/voice-activation-ux-mvp.md).
+          vadSpeakingRef.current = true
+          appendEndpoint('vad_start_ms', sinceActivation())
+          if (event.audio_ms !== undefined) appendEndpoint('vad_start_audio_ms', event.audio_ms)
           if (awaitingContentRef.current) {
+            // They are talking again; an earlier stop no longer marks the end.
+            pendingStopRef.current = false
             timelineRef.current?.mark('server-speech-started', { ignored: 'awaiting-content' })
             break
           }
@@ -772,8 +893,20 @@ export function useVoiceSession({
           // the reply is already on its way.
           // Same as `speech-started`: while the keyword→command gap is open this
           // fires on the keyword in the pre-roll, not on an actual end of turn.
+          // Unless the stop's audio offset shows its speech ran past the keyword:
+          // then it is the command's end, kept until a transcript confirms it.
+          vadSpeakingRef.current = false
+          appendEndpoint('vad_stop_ms', sinceActivation())
+          if (event.audio_ms !== undefined) appendEndpoint('vad_stop_audio_ms', event.audio_ms)
           if (awaitingContentRef.current) {
-            timelineRef.current?.mark('server-speech-stopped', { ignored: 'awaiting-content' })
+            const pastKeyword =
+              event.audio_ms !== undefined &&
+              keywordEndAudioMsRef.current >= 0 &&
+              event.audio_ms - PROVIDER_VAD_SILENCE_MS >= keywordEndAudioMsRef.current + KEYWORD_STOP_MARGIN_MS
+            if (pastKeyword) pendingStopRef.current = true
+            timelineRef.current?.mark('server-speech-stopped', {
+              ignored: pastKeyword ? 'pending-content' : 'awaiting-content',
+            })
             break
           }
           serverVadSeenRef.current = true
@@ -799,6 +932,9 @@ export function useVoiceSession({
       maybeFinish,
       recordFailure,
       reportEarlyWakeStop,
+      appendEndpoint,
+      recordEndpoint,
+      sinceActivation,
     ],
   )
 
@@ -858,6 +994,13 @@ export function useVoiceSession({
       // this same tick, before React re-renders.
       statusRef.current = 'thinking'
       timelineRef.current?.mark('user-turn-end', { reason, spoke: spokeRef.current })
+      recordEndpoint('reason', reason)
+      recordEndpoint('spoke', spokeRef.current)
+      recordEndpoint('turn_end_ms', sinceActivation())
+      if (lastVoiceAtRef.current > 0) recordEndpoint('last_voice_ms', sinceActivation(lastVoiceAtRef.current))
+      if (Number.isFinite(noiseFloorRef.current)) recordEndpoint('noise_floor', round4(noiseFloorRef.current))
+      if (Number.isFinite(wakeFloorRef.current)) recordEndpoint('wake_floor', round4(wakeFloorRef.current))
+      recordEndpoint('speech_level', round4(speechLevelRef.current))
       micRef.current?.stop()
       micRef.current = null
       setMicActive(false)
@@ -901,7 +1044,7 @@ export function useVoiceSession({
       setStatus('thinking')
       armWatchdog()
     },
-    [armWatchdog, clearContentTimeout, finishTurn, recordFailure, reportEarlyWakeStop],
+    [armWatchdog, clearContentTimeout, finishTurn, recordEndpoint, recordFailure, reportEarlyWakeStop, sinceActivation],
   )
 
   const stopTurn = useCallback(() => endUserTurn('tap'), [endUserTurn])
@@ -976,6 +1119,8 @@ export function useVoiceSession({
           : SPEECH_RMS
         const bar = Math.max(WAKE_CONTENT_RMS, floor * WAKE_CONTENT_FLOOR_MULT)
         if (rms >= bar) {
+          lastAboveBarAtRef.current = now
+          awaitingPeakRef.current = Math.max(awaitingPeakRef.current, rms)
           wakeContentRunRef.current += 1
           if (wakeContentRunRef.current >= WAKE_CONTENT_FRAMES) {
             // clearContentGate() arms `spoke` / `lastVoiceAt`; seed the speaker's
@@ -984,7 +1129,7 @@ export function useVoiceSession({
               Math.max(rms, speechLevelRef.current),
               SPEECH_LEVEL_CEILING,
             )
-            clearContentGate()
+            clearContentGate('mic')
           }
         } else {
           wakeContentRunRef.current = 0
@@ -1106,6 +1251,14 @@ export function useVoiceSession({
     noiseFloorRef.current = Infinity
     steadyNoiseRef.current = Infinity
     recentFramesRef.current = []
+    keywordEndAudioMsRef.current = -1
+    vadSpeakingRef.current = false
+    pendingStopRef.current = false
+    endOnListenRef.current = false
+    lastAboveBarAtRef.current = 0
+    awaitingPeakRef.current = 0
+    endpointRef.current = {}
+    if (!viaWake) wakeFiredAtRef.current = 0
     // Push-to-talk with the on-device Invoke gate layered on: open the gate for
     // this manual turn (a wake activation opened it already). The matching close
     // goes out from `teardown()`.
@@ -1160,7 +1313,7 @@ export function useVoiceSession({
         wakeCandidateId: wakeCandidateIdRef.current ?? undefined,
       })
       const { provider, model } = timeline.toReport()
-      voiceDebugRecorder.note({ provider: provider ?? null, model: model ?? null })
+      voiceDebugRecorder.note({ provider: provider ?? null, model: model ?? null, endpoint: endpointRef.current })
 
       spokeRef.current = false
       lastVoiceAtRef.current = 0
@@ -1195,6 +1348,7 @@ export function useVoiceSession({
           voiceDebugRecorder.appendChunk(chunk, 'preroll')
         }
         timeline.mark('wake-preroll-flushed', { chunks: preroll.length })
+        seedFromPreroll(preroll, session.inputSampleRate)
       }
       try {
         await mic.start(
@@ -1235,6 +1389,10 @@ export function useVoiceSession({
       statusRef.current = 'listening'
       setStatus('listening')
       if (viaWake) wakeApiRef.current?.reportActivated()
+      if (endOnListenRef.current) {
+        endOnListenRef.current = false
+        endUserTurnRef.current('server-vad-pending')
+      }
     } catch (cause: unknown) {
       if (cause instanceof VoiceUnavailableError) {
         teardown()
@@ -1246,7 +1404,7 @@ export function useVoiceSession({
       const message = cause instanceof Error && cause.message ? cause.message : FALLBACK_MESSAGE[kind]
       recordFailure({ kind, message })
     }
-  }, [apiBaseUrl, handleEvent, handleLevel, maybeFinish, recordFailure, status, surface, teardown])
+  }, [apiBaseUrl, handleEvent, handleLevel, maybeFinish, recordFailure, seedFromPreroll, status, surface, teardown])
 
   const dismissError = useCallback(() => {
     setError(null)
@@ -1289,6 +1447,7 @@ export function useVoiceSession({
       const status = statusRef.current
       const bargingIn = status === 'speaking' && bargeInRef.current
       if (verdictPendingRef.current || !(status === 'armed' || status === 'error' || bargingIn)) return
+      wakeFiredAtRef.current = performance.now()
       if (bargingIn) {
         // Teardown flushes every scheduled audio source and closes the session.
         timelineRef.current?.mark('barge-in')

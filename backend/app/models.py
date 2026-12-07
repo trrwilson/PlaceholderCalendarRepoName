@@ -976,6 +976,12 @@ class VoiceDebugCapture(BaseModel):
     # audio (None: before any reply). Feeds the wake clip's weak label.
     stop_kind: Literal["voice", "tap"] | None = None
     stop_after_reply_s: float | None = None
+    # One end-of-speech record for the turn (``useVoiceSession``): end reason and
+    # ms offsets from the live-mic handoff for the last gate crossing, provider
+    # VAD starts/stops (with their input-audio offsets), the final transcript,
+    # the turn end and the reply's first audio. Diagnostics only; free-form so
+    # the kiosk can add a field without a backend change.
+    endpoint: dict[str, Any] | None = Field(default=None, max_length=40)
 
 
 class VoiceMicDiagnostic(BaseModel):

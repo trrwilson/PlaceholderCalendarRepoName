@@ -5,6 +5,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { floatToPcm16Base64 } from '../pcm'
 import type { VoiceEvent } from '../providers/types'
 import { useVoiceSession } from '../useVoiceSession'
 
@@ -835,5 +836,117 @@ describe('wake-word / voice state machine', () => {
     unmount()
     expect(h.detector.disposed).toBe(true)
     expect(h.detector.running).toBe(false)
+  })
+})
+
+describe('wake turn end-of-speech', () => {
+  /** A pre-roll at 16 kHz: room tone, then "Mission Control" up to the fire,
+   *  then (optionally) the command spoken while the session connected. */
+  function preroll(segments: [ms: number, amplitude: number][]): string[] {
+    return segments.map(([ms, amplitude]) => {
+      const samples = new Float32Array(Math.round((16_000 * ms) / 1000))
+      for (let i = 0; i < samples.length; i += 1) samples[i] = amplitude * Math.sin(i / 3)
+      return floatToPcm16Base64(samples)
+    })
+  }
+
+  async function openWakeTurn(retained: string[]) {
+    h.detector.retained = retained
+    const hook = renderHook(() => useVoiceSession(options))
+    await vi.waitFor(() => expect(h.detector.started).toBe(true))
+    await act(async () => {
+      h.fireWake()
+      await Promise.resolve()
+    })
+    await vi.waitFor(() => expect(hook.result.current.status).toBe('listening'))
+    return hook
+  }
+
+  it('a provider stop past the keyword ends the turn as soon as the transcript confirms it', async () => {
+    vi.useFakeTimers()
+    try {
+      // 2 s pre-roll flushed at the fire: the keyword ends ~2000 ms into the session audio.
+      await openWakeTurn(preroll([[400, 0.002], [1_600, 0.1]]))
+      await act(async () => {
+        // The keyword's own stop (speech ended ~1500 ms) stays ignored...
+        h.emit({ type: 'speech-started', audio_ms: 700 })
+        h.emit({ type: 'speech-stopped', audio_ms: 2_000 })
+        // ...the command's (speech ended ~2900 ms) is kept.
+        h.emit({ type: 'speech-started', audio_ms: 2_100 })
+        h.emit({ type: 'speech-stopped', audio_ms: 3_400 })
+      })
+      expect(h.session.endActivity).not.toHaveBeenCalled()
+      await act(async () => {
+        h.emit({ type: 'user-transcript', text: "Mission Control, what's tomorrow?", final: true })
+      })
+      // No backstop wait: the provider's end-of-speech already happened.
+      expect(h.session.endActivity).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a keyword-only stop does not end the turn when the transcript lands', async () => {
+    vi.useFakeTimers()
+    try {
+      await openWakeTurn(preroll([[400, 0.002], [1_600, 0.1]]))
+      await act(async () => {
+        h.emit({ type: 'speech-started', audio_ms: 700 })
+        h.emit({ type: 'speech-stopped', audio_ms: 2_100 })
+        h.emit({ type: 'user-transcript', text: "Mission Control, what's", final: true })
+      })
+      expect(h.session.endActivity).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('speech resuming after a command stop cancels the early end', async () => {
+    vi.useFakeTimers()
+    try {
+      await openWakeTurn(preroll([[400, 0.002], [1_600, 0.1]]))
+      await act(async () => {
+        h.emit({ type: 'speech-started', audio_ms: 2_100 })
+        h.emit({ type: 'speech-stopped', audio_ms: 3_400 })
+        h.emit({ type: 'speech-started', audio_ms: 3_600 })
+        h.emit({ type: 'user-transcript', text: 'Mission Control, set a timer', final: true })
+      })
+      expect(h.session.endActivity).not.toHaveBeenCalled()
+      // The provider still owns the end: its next stop finalises.
+      await act(async () => {
+        vi.advanceTimersByTime(700)
+        h.emit({ type: 'speech-stopped', audio_ms: 5_000 })
+      })
+      expect(h.session.endActivity).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a transcript-opened gate measures the silence hold from the last speech, not its arrival', async () => {
+    vi.useFakeTimers()
+    try {
+      // The whole command was in the pre-roll; the live mic only hears the room.
+      await openWakeTurn(preroll([[400, 0.002], [1_600, 0.1], [800, 0.08]]))
+      const feed = async (frames: number) => {
+        for (let i = 0; i < frames; i += 1) {
+          await act(async () => {
+            h.level(0.002)
+            vi.advanceTimersByTime(100)
+          })
+        }
+      }
+      await feed(15) // 1.5 s of room tone after the handoff
+      await act(async () => {
+        h.emit({ type: 'user-transcript', text: "Mission Control, what's tomorrow?", final: true })
+      })
+      expect(h.session.endActivity).not.toHaveBeenCalled()
+      // Well past 1.2 s since the last speech: the next frame ends it (it used
+      // to wait a fresh 1.2 s from the transcript).
+      await feed(1)
+      expect(h.session.endActivity).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

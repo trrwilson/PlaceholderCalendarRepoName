@@ -544,6 +544,11 @@ async def voice_speaker(websocket: WebSocket) -> None:
         return
 
 
+def _endpoint_summary(endpoint: dict) -> str:
+    """``key=value`` pairs of a turn's endpoint record, one trace line."""
+    return " ".join(f"{key}={endpoint[key]}" for key in sorted(endpoint))
+
+
 @router.post("/voice/debug/capture", response_model=VoiceDebugCaptureStored)
 def voice_debug_capture(request: Request, body: VoiceDebugCapture) -> VoiceDebugCaptureStored:
     """Persist one retained voice activation's audio to disk for debugging.
@@ -563,6 +568,10 @@ def voice_debug_capture(request: Request, body: VoiceDebugCapture) -> VoiceDebug
         path = store_capture(settings, body)
     except VoiceCaptureError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if body.endpoint:
+        from app.voice.trace import note
+
+        note(f"endpoint: {'wake' if body.via_wake else 'ptt'} {_endpoint_summary(body.endpoint)}")
     if settings.speaker_id_enabled:
         from app.voice.speaker_id import annotate_capture
 

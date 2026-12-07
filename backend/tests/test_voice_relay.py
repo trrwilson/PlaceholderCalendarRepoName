@@ -64,6 +64,17 @@ def test_translate_upstream_maps_the_realtime_events_we_care_about() -> None:
     assert translate_upstream({"type": "input_audio_buffer.speech_stopped"}) == [
         {"type": "speech-stopped"}
     ]
+    # The VAD's input-audio offsets ride along so a wake turn can tell the
+    # keyword's stop (inside the flushed pre-roll) from the command's.
+    assert translate_upstream(
+        {"type": "input_audio_buffer.speech_started", "audio_start_ms": 1480}
+    ) == [{"type": "speech-started", "audio_ms": 1480}]
+    assert translate_upstream(
+        {"type": "input_audio_buffer.speech_stopped", "audio_end_ms": 3120, "item_id": "x"}
+    ) == [{"type": "speech-stopped", "audio_ms": 3120}]
+    assert translate_upstream(
+        {"type": "input_audio_buffer.speech_stopped", "audio_end_ms": None}
+    ) == [{"type": "speech-stopped"}]
     # Both the GA event names (Azure OpenAI Realtime `/openai/v1`) and the
     # flat/beta ones (Voice Live) map to the same VoiceEvent.
     assert translate_upstream({"type": "response.output_audio.delta", "delta": "AAA="}) == [

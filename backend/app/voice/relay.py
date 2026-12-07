@@ -136,6 +136,15 @@ def openai_turn_detection(endpointing: str) -> dict | None:
     return {"type": "semantic_vad", "create_response": endpointing == "provider"}
 
 
+def _with_audio_offset(frame: dict, event: dict, key: str) -> dict:
+    """Copy the provider VAD's input-audio offset onto ``frame`` as ``audio_ms``
+    when it is a number; omitted otherwise."""
+    value = event.get(key)
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        frame["audio_ms"] = int(value)
+    return frame
+
+
 def voice_live_turn_detection(endpointing: str) -> dict:
     """`azure_semantic_vad` is always present for Voice Live (its echo canceller
     requires it); only `create_response` moves with the mode."""
@@ -311,13 +320,15 @@ def translate_upstream(event: dict, turn: _RelayTurn | None = None) -> list[dict
     ):
         return [{"type": "user-transcript", "text": event.get("transcript", ""), "final": True}]
     if kind == "input_audio_buffer.speech_started":
-        return [{"type": "speech-started"}]
+        return [_with_audio_offset({"type": "speech-started"}, event, "audio_start_ms")]
     if kind == "input_audio_buffer.speech_stopped":
         # The provider VAD's semantic endpoint. In `hybrid` mode `create_response`
         # is off, so this is the kiosk's cue to end the user's turn — it still
         # sends `activity-end` itself, which commits the buffer and asks for the
-        # reply. In `provider` mode the reply is already on its way.
-        return [{"type": "speech-stopped"}]
+        # reply. In `provider` mode the reply is already on its way. The offset
+        # (ms into this session's input audio) lets a wake turn tell the keyword's
+        # stop, in the flushed pre-roll, from the command's.
+        return [_with_audio_offset({"type": "speech-stopped"}, event, "audio_end_ms")]
     if kind == "response.created":
         turn.spoke = False
         return []
