@@ -5,6 +5,7 @@
 // from live-mic frames that may already be the command.
 
 import { atReferenceGain } from '../gain'
+import { LevelHighPass } from '../levelFilter'
 import { base64ToPcm16 } from '../pcm'
 
 /** Analysis frame, matching `handleLevel`'s ~100 ms cadence. */
@@ -16,13 +17,14 @@ export const KEYWORD_SPAN_MS = 1_000
 export interface PrerollProfile {
   /** Total duration of the flushed pre-roll. */
   durationMs: number
-  /** Per-frame RMS at the reference gain, in order. */
+  /** Per-frame high-passed RMS at the reference gain, as `handleLevel` reads it. */
   frames: number[]
 }
 
 export function prerollProfile(chunks: string[], sampleRate: number, gainLinear: number): PrerollProfile {
   const frameLen = Math.max(1, Math.round((sampleRate * FRAME_MS) / 1000))
   const frames: number[] = []
+  const highPass = new LevelHighPass(sampleRate)
   let sum = 0
   let count = 0
   let total = 0
@@ -35,7 +37,7 @@ export function prerollProfile(chunks: string[], sampleRate: number, gainLinear:
     }
     total += pcm.length
     for (let i = 0; i < pcm.length; i += 1) {
-      const v = pcm[i] / 32768
+      const v = highPass.step(pcm[i] / 32768)
       sum += v * v
       count += 1
       if (count === frameLen) {

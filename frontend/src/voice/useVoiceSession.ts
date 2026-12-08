@@ -77,10 +77,11 @@ function playListeningCue(sink: AudioSink | null): void {
 // properties of the room and the microphone, and re-tuning
 // `MISSION_CONTROL_MIC_INPUT_GAIN_DB` for a quiet mic does not silently move the
 // speech gate with it. Re-measure them only against a capture recorded at the
-// reference gain.
+// reference gain. Levels are high-passed (`levelFilter.ts`); speech reads ~0.8× its
+// full-band RMS, so the absolute speech gates below were scaled to match.
 /** RMS that arms "someone is speaking" the first time. Absolute — room noise
  * must not open a turn. */
-const SPEECH_RMS = 0.01
+const SPEECH_RMS = 0.008
 /** Once armed, a frame still counts as speech at this fraction of the turn's
  * running speech level... */
 const SPEECH_LEVEL_FRACTION = 0.12
@@ -185,7 +186,7 @@ const AUTO_ABANDON_REASONS = new Set(['no-speech', 'max-listen-silent'])
  * not a person staying quiet — even a silent room reads above it on a working
  * mic. It is a muted, unplugged, wrong, or badly under-gained input, so say so
  * rather than ending quietly and leaving them to guess. */
-const MIC_DEAD_RMS = 0.002
+const MIC_DEAD_RMS = 0.0012
 export const MIC_TOO_QUIET_MESSAGE =
   "The microphone is barely picking up any sound. Check that the right input device is selected and that it isn't muted or turned down."
 /** The mic's echo canceller (browser AEC over the loopback playout) takes a beat
@@ -210,7 +211,7 @@ const WAKE_CONTENT_TIMEOUT_MS = 3_500
  * feed) and on the XVF3800 it rejected a talker around a corner at ~0.015–0.035
  * RMS — 10–20× a 0.0016 floor — abandoning real turns (2026-12-03 couch /
  * closet captures). */
-const WAKE_CONTENT_RMS = 0.012
+const WAKE_CONTENT_RMS = 0.01
 /** …and the bar is also at least this multiple of the room floor sampled over
  * the opening window, so a loud room can't open the gate on its own noise. The
  * sampled floor is clamped to [`SPEECH_RMS_FLOOR`, `WAKE_FLOOR_CEILING`] first

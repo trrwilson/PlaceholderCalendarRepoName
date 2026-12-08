@@ -9,6 +9,7 @@
 import { createEchoCancelledOutput, type EchoCancelledOutput } from './aecPlayback'
 import { DEFAULT_INPUT_GAIN_DB, InputGain, atReferenceGain, type InputGainStats } from './gain'
 import { convertRate, floatToPcm16Base64, pcm16Base64ToFloat } from './pcm'
+import { LevelHighPass } from './levelFilter'
 import { speakerOut } from './speakerOut'
 
 /** Default capture rate: Gemini Live's input rate, and the local pipeline's. */
@@ -423,7 +424,8 @@ export const micSource = new MicSource()
  *
  * The `onLevel` RMS it reports is normalised to `LEVEL_REFERENCE_GAIN_DB`, so
  * the end-of-speech thresholds in `useVoiceSession` mean the same thing at every
- * setting of `MISSION_CONTROL_MIC_INPUT_GAIN_DB`.
+ * setting of `MISSION_CONTROL_MIC_INPUT_GAIN_DB`, and high-passed
+ * (`levelFilter.ts`) so room hum doesn't read as voice. The chunks are full-band.
  */
 export class MicCapture {
   private sub: MicSubscription | null = null
@@ -440,6 +442,7 @@ export class MicCapture {
     targetRate: number = INPUT_RATE,
   ): Promise<void> {
     let chunks = 0
+    const highPass = new LevelHighPass(targetRate)
     this.sub = await micSource.subscribe((frame, rate) => {
       chunks += 1
       if (chunks === 1) {
@@ -448,10 +451,7 @@ export class MicCapture {
       const down = convertRate(frame, rate, targetRate)
       onChunk(floatToPcm16Base64(down))
       if (onLevel) {
-        let sum = 0
-        for (let i = 0; i < down.length; i += 1) sum += down[i] * down[i]
-        const rms = Math.sqrt(sum / down.length)
-        onLevel(atReferenceGain(rms, micSource.inputGainLinear))
+        onLevel(atReferenceGain(highPass.rms(down), micSource.inputGainLinear))
       }
     })
     this.active = true

@@ -63,8 +63,16 @@ XVF3800 USB array (or OS default)        <- chosen by useAudioInput (see below)
        `- MicCapture            downsample to provider.inputSampleRate
                                  |- floatToPcm16Base64 -> provider.sendAudio()
                                  |                     -> voiceDebugRecorder
-                                 `- RMS -> atReferenceGain() -> useVoiceSession
+                                 `- 300 Hz high-pass -> RMS -> atReferenceGain() -> useVoiceSession
 ```
+
+The level the turn logic reads is high-passed at 300 Hz (`voice/levelFilter.ts`;
+the flushed wake pre-roll is profiled the same way). Only the level: the audio
+sent to providers stays full-band. Room hum from a fan, compressor or the mains
+(about 126, 180 and 253 Hz on 2026-12-07) barely registers by ear, but full-band
+it held the floor at about 0.015 with speech only 2–3× above it. Removing it
+roughly doubles that margin. Speech reads about 0.8× its full-band RMS, and the
+absolute level thresholds are set against the filtered level.
 
 The `getUserMedia` constraints are deliberate and each has a reason:
 

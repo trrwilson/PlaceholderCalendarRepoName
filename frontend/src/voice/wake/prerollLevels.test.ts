@@ -3,9 +3,10 @@ import { describe, expect, it } from 'vitest'
 import { floatToPcm16Base64 } from '../pcm'
 import { lastVoicedAfter, prerollProfile, roomFloorBefore } from './prerollLevels'
 
-function tone(ms: number, amplitude: number): string {
+/** A 1 kHz tone (in the speech band, untouched by the level high-pass) whose RMS is `rms`. */
+function tone(ms: number, rms: number): string {
   const samples = new Float32Array(Math.round((16_000 * ms) / 1000))
-  samples.fill(amplitude)
+  for (let i = 0; i < samples.length; i += 1) samples[i] = rms * Math.SQRT2 * Math.sin((2 * Math.PI * 1_000 * i) / 16_000)
   return floatToPcm16Base64(samples)
 }
 
