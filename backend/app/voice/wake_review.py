@@ -61,7 +61,7 @@ def _unjudged(fired: bool, auto: set[str | None] | None = None):
 
 
 # Debug tab list filters: name -> predicate(fired, label, gate). All but
-# "labelled" select clips with no human judgment yet.
+# "labelled" and "cat" select clips with no human judgment yet.
 FILTERS = {
     "queue": lambda fired, label, gate: fired and needs_review(label, gate),
     "unlabelled": _unjudged(True),
@@ -70,6 +70,7 @@ FILTERS = {
     "unsure": _unjudged(True, {"unknown", "probable_miss", None}),
     "not_fired": _unjudged(False),
     "labelled": lambda _fired, label, _gate: bool(label.get("human")),
+    "cat": lambda _fired, label, _gate: label.get("human") == "cat",
 }
 
 

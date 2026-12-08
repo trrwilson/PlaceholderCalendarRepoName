@@ -134,6 +134,7 @@ def test_filters_select_and_count(tmp_path: Path) -> None:
     _clip(
         tmp_path, "20261204-100003-000-090-fired-h1", {"auto": "likely_true", "human": "true_wake"}
     )
+    _clip(tmp_path, "20261204-100005-000-090-fired-k1", {"auto": "likely_false", "human": "cat"})
     _clip(tmp_path, "20261204-100004-000-040-cand-c1", {})
     settings = _settings(tmp_path)
     snap = review_snapshot(settings, "unlabelled")
@@ -144,10 +145,12 @@ def test_filters_select_and_count(tmp_path: Path) -> None:
         "likely_false": 1,
         "unsure": 1,
         "not_fired": 1,
-        "labelled": 1,
+        "labelled": 2,
+        "cat": 1,
     }
     assert [i["id"][-2:] for i in snap["queue"]] == ["q1", "f1", "t1"]
-    assert [i["id"][-2:] for i in review_snapshot(settings, "labelled")["queue"]] == ["h1"]
+    assert [i["id"][-2:] for i in review_snapshot(settings, "labelled")["queue"]] == ["k1", "h1"]
+    assert [i["id"][-2:] for i in review_snapshot(settings, "cat")["queue"]] == ["k1"]
     assert [i["id"][-2:] for i in review_snapshot(settings, "not_fired")["queue"]] == ["c1"]
 
 

@@ -2,7 +2,7 @@
 // backend/app/models.py — change both sides in the same commit. snake_case.
 
 export type HumanWakeLabel = 'true_wake' | 'false_wake' | 'cat'
-export type WakeReviewFilter = 'queue' | 'unlabelled' | 'likely_true' | 'likely_false' | 'unsure' | 'not_fired' | 'labelled'
+export type WakeReviewFilter = 'queue' | 'unlabelled' | 'likely_true' | 'likely_false' | 'unsure' | 'not_fired' | 'labelled' | 'cat'
 
 export interface WakeReviewItem {
   /** The clip's file stem — stable id for audio, detail and labelling. */

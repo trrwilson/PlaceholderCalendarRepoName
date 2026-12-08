@@ -42,6 +42,7 @@ const FILTERS: { id: WakeReviewFilter; label: string; empty: string }[] = [
   { id: 'unsure', label: 'Unsure', empty: 'No unjudged unsure activations.' },
   { id: 'not_fired', label: 'Didn’t fire', empty: 'No unjudged near-misses.' },
   { id: 'labelled', label: 'Judged', empty: 'Nothing judged yet.' },
+  { id: 'cat', label: '🐱 Cat', empty: 'No cats judged yet.' },
 ]
 
 /** Wake detection stays off this long after playback stops: there is no echo
