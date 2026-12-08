@@ -171,7 +171,11 @@ pre-roll lead, and warm sessions are still parent-plan follow-ups
   keyword in the flushed pre-roll) and only `WAKE_CONTENT_TIMEOUT_MS` (3.5 s) /
   `MAX_LISTEN_MS` apply → silent abandon. A stop whose `audio_ms` offset places
   its speech past the keyword is *kept*, and ends the turn the moment a
-  transcript opens the gate — never drop the provider's end-of-speech outright.
+  transcript opens the gate — or on the stop itself once its speech ran clearly
+  past the keyword (the mic-level gate can't clear the far-field room floor).
+  Never drop the provider's end-of-speech outright. Its `silence_duration_ms`
+  is one value per session, so it can't spare the keyword→command pause on its
+  own — leave it at 500 unless that changes.
 - **The keyword is not content.** `WAKE_PHRASE_RE` strips a leading
   "hey/ok Mission Control" before the gate + empty checks; `prompt.py` has a
   matching belt line. The pre-roll still carries the keyword audio

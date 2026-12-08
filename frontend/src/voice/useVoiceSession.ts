@@ -234,6 +234,13 @@ const PROVIDER_VAD_SILENCE_MS = 500
  * end is estimated from the wake fire, which already lags the spoken word, so
  * the estimate errs late (towards ignoring a stop) and the margin stays small. */
 const KEYWORD_STOP_MARGIN_MS = 250
+/** Wake turn: a provider stop whose speech ran at least this far past the
+ *  keyword proves the command by itself — the turn ends on the stop, without
+ *  waiting ~0.4–0.6 s more for a transcript. The mic-level gate cannot stand in:
+ *  on the far-field array speech sits only 2–3× above the room, under the
+ *  content bar. "What's coming up?" measured ~380 ms past the estimate. Safe to
+ *  act on early: the reply stays held until a transcript carries a command. */
+const VAD_CONTENT_MIN_MS = 300
 
 const round4 = (value: number) => Math.round(value * 10_000) / 10_000
 /** Token requests for a wake turn carry this surface so the backend clamps the
@@ -506,7 +513,7 @@ export function useVoiceSession({
    *  normally from here. `via` is what proved it: a run of live-mic frames, or a
    *  final transcript past the wake phrase. */
   const clearContentGate = useCallback(
-    (via: 'mic' | 'transcript') => {
+    (via: 'mic' | 'transcript' | 'vad') => {
       if (!awaitingContentRef.current) return
       awaitingContentRef.current = false
       contentSpeechSeenRef.current = true
@@ -519,8 +526,9 @@ export function useVoiceSession({
       // from here can finalise the turn; the keyword→command gap is behind us.
       spokeRef.current = true
       const now = performance.now()
-      if (via === 'mic') {
-        // They are talking on the live mic right now; any earlier provider stop is stale.
+      if (via === 'mic' || via === 'vad') {
+        // Talking on the live mic right now, or the provider just reported the
+        // command's end (the caller ends the turn); any earlier stop is spent.
         lastVoiceAtRef.current = now
         pendingStopRef.current = false
       } else if (vadSpeakingRef.current) {
@@ -903,6 +911,16 @@ export function useVoiceSession({
               event.audio_ms !== undefined &&
               keywordEndAudioMsRef.current >= 0 &&
               event.audio_ms - PROVIDER_VAD_SILENCE_MS >= keywordEndAudioMsRef.current + KEYWORD_STOP_MARGIN_MS
+            const commandStop =
+              pastKeyword &&
+              event.audio_ms! - PROVIDER_VAD_SILENCE_MS >= keywordEndAudioMsRef.current + VAD_CONTENT_MIN_MS
+            if (commandStop) {
+              timelineRef.current?.mark('server-speech-stopped', { via: 'vad-content' })
+              clearContentGate('vad')
+              if (statusRef.current === 'listening') endUserTurnRef.current('server-vad-content')
+              else endOnListenRef.current = true
+              break
+            }
             if (pastKeyword) pendingStopRef.current = true
             timelineRef.current?.mark('server-speech-stopped', {
               ignored: pastKeyword ? 'pending-content' : 'awaiting-content',

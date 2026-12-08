@@ -862,7 +862,7 @@ describe('wake turn end-of-speech', () => {
     return hook
   }
 
-  it('a provider stop past the keyword ends the turn as soon as the transcript confirms it', async () => {
+  it('a provider stop well past the keyword ends the turn on the stop itself', async () => {
     vi.useFakeTimers()
     try {
       // 2 s pre-roll flushed at the fire: the keyword ends ~2000 ms into the session audio.
@@ -871,9 +871,28 @@ describe('wake turn end-of-speech', () => {
         // The keyword's own stop (speech ended ~1500 ms) stays ignored...
         h.emit({ type: 'speech-started', audio_ms: 700 })
         h.emit({ type: 'speech-stopped', audio_ms: 2_000 })
-        // ...the command's (speech ended ~2900 ms) is kept.
+      })
+      expect(h.session.endActivity).not.toHaveBeenCalled()
+      // ...a command's (speech ended ~2900 ms) ends it with no transcript wait,
+      // even though the level never cleared the content bar.
+      await act(async () => {
         h.emit({ type: 'speech-started', audio_ms: 2_100 })
         h.emit({ type: 'speech-stopped', audio_ms: 3_400 })
+      })
+      expect(h.session.endActivity).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a short stop just past the keyword is kept and ends the turn when the transcript confirms it', async () => {
+    vi.useFakeTimers()
+    try {
+      await openWakeTurn(preroll([[400, 0.002], [1_600, 0.1]]))
+      await act(async () => {
+        // Speech ended ~2270 ms: past the keyword margin, short of proving a command.
+        h.emit({ type: 'speech-started', audio_ms: 2_100 })
+        h.emit({ type: 'speech-stopped', audio_ms: 2_770 })
       })
       expect(h.session.endActivity).not.toHaveBeenCalled()
       await act(async () => {
@@ -907,8 +926,8 @@ describe('wake turn end-of-speech', () => {
       await openWakeTurn(preroll([[400, 0.002], [1_600, 0.1]]))
       await act(async () => {
         h.emit({ type: 'speech-started', audio_ms: 2_100 })
-        h.emit({ type: 'speech-stopped', audio_ms: 3_400 })
-        h.emit({ type: 'speech-started', audio_ms: 3_600 })
+        h.emit({ type: 'speech-stopped', audio_ms: 2_770 })
+        h.emit({ type: 'speech-started', audio_ms: 2_900 })
         h.emit({ type: 'user-transcript', text: 'Mission Control, set a timer', final: true })
       })
       expect(h.session.endActivity).not.toHaveBeenCalled()
