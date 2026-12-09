@@ -928,6 +928,18 @@ export function useVoiceSession({
             })
             break
           }
+          // Wake turn with the gate already open: a stop whose speech ended on the
+          // keyword is still the keyword's own stop. A close talker's keyword tail
+          // can open the mic gate before it lands, and ending on it cut every
+          // command off in the keyword→command pause (2026-12-09, four turns).
+          if (
+            event.audio_ms !== undefined &&
+            keywordEndAudioMsRef.current >= 0 &&
+            event.audio_ms - PROVIDER_VAD_SILENCE_MS < keywordEndAudioMsRef.current + KEYWORD_STOP_MARGIN_MS
+          ) {
+            timelineRef.current?.mark('server-speech-stopped', { ignored: 'keyword-stop' })
+            break
+          }
           serverVadSeenRef.current = true
           timelineRef.current?.mark('server-speech-stopped')
           if (

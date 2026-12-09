@@ -920,6 +920,37 @@ describe('wake turn end-of-speech', () => {
     }
   })
 
+  it("a close talker's keyword tail opening the mic gate does not let the keyword's stop end the turn", async () => {
+    vi.useFakeTimers()
+    try {
+      // 2026-12-09: the keyword ends ~2000 ms into the session audio; its tail on
+      // the live mic clears the content bar and opens the gate...
+      await openWakeTurn(preroll([[400, 0.002], [1_600, 0.1]]))
+      await act(async () => {
+        for (let i = 0; i < 8; i += 1) {
+          vi.advanceTimersByTime(100)
+          h.level(0.09)
+        }
+      })
+      expect(h.session.endActivity).not.toHaveBeenCalled()
+      // ...then the provider reports the keyword's end (speech ended ~2000 ms).
+      await act(async () => {
+        h.emit({ type: 'speech-started', audio_ms: 700 })
+        h.emit({ type: 'speech-stopped', audio_ms: 2_500 })
+      })
+      expect(h.session.endActivity).not.toHaveBeenCalled()
+      // The command after the pause still ends on its own stop.
+      await act(async () => {
+        vi.advanceTimersByTime(1_500)
+        h.emit({ type: 'speech-started', audio_ms: 2_700 })
+        h.emit({ type: 'speech-stopped', audio_ms: 4_200 })
+      })
+      expect(h.session.endActivity).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('speech resuming after a command stop cancels the early end', async () => {
     vi.useFakeTimers()
     try {
