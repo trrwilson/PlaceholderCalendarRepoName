@@ -80,6 +80,9 @@ notes.json
 backend/privacy.json
 privacy.json
 *.privacy.json
+# Photos hidden from the slideshow at the kiosk (app/photos/overrides.py).
+backend/photo-overrides.json
+photo-overrides.json
 
 # Non-primary Outlook calendar opt-ins (MISSION_CONTROL_CALENDAR_SECONDARY_STATE_FILE)
 backend/secondary_calendars.json
