@@ -152,6 +152,8 @@ class PhotoStreamService:
             self._set_status("error", str(exc) if "folder" in str(exc) else "Photo sync failed")
             self._failures += 1
             return False
+        # Browser-grid thumbnails for anything new; already-made ones are skipped.
+        self._cache.make_thumbnails()
         # A re-uploaded hidden photo inheriting its override changes the snapshot.
         regrouped = self._overrides.reconcile(self._cache.photos()) if self._overrides else False
         # Metadata-only changes (a caption edit) count too: the kiosk shows them.

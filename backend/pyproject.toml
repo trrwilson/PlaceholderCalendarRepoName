@@ -45,6 +45,11 @@ dev = [
 speaker-id = [
   "onnxruntime>=1.18,<2.0",
 ]
+# Photo-browser thumbnails (app/photos/cache.py). Optional: without it the
+# browser grid is served the full cached image instead.
+photos = [
+  "Pillow>=11,<13",
+]
 azure-wake = [
   "azure-cognitiveservices-speech>=1.44,<2.0",
 ]

@@ -43,9 +43,11 @@ export function usePhotoStream(apiBaseUrl: string): PhotoStreamSnapshot {
   return snapshot
 }
 
-/** URL for one cached photo; `version` busts the browser cache when it changes. */
-export function photoUrl(apiBaseUrl: string, id: string, version: string): string {
-  return `${apiBaseUrl}/api/photos/${encodeURIComponent(id)}?v=${encodeURIComponent(version)}`
+/** URL for one cached photo; `version` busts the browser cache when it changes.
+ * `thumb` asks for the small browser-grid rendition (the backend falls back to
+ * the full image when it can't make one). */
+export function photoUrl(apiBaseUrl: string, id: string, version: string, thumb = false): string {
+  return `${apiBaseUrl}/api/photos/${encodeURIComponent(id)}?v=${encodeURIComponent(version)}${thumb ? '&size=thumb' : ''}`
 }
 
 /** Hide/show one photo in the slideshow (a kiosk-local override; the source

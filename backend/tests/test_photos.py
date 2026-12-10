@@ -518,3 +518,57 @@ def test_api_override_hides_pushes_and_gates(
 
     monkeypatch.setattr(api, "_require_unlocked", _locked)
     assert client.put("/api/photos/a/override", json={"hidden": True}).status_code == 423
+
+
+# -- browser thumbnails -----------------------------------------------------------
+
+
+def _jpeg(width: int, height: int) -> bytes:
+    import io
+
+    from PIL import Image
+
+    buffer = io.BytesIO()
+    Image.new("RGB", (width, height), "teal").save(buffer, "JPEG")
+    return buffer.getvalue()
+
+
+def test_thumbnails_are_small_versioned_and_cleaned_up(tmp_path) -> None:
+    pytest.importorskip("PIL")
+    from PIL import Image
+
+    cache = PhotoCache(tmp_path, max_items=5, max_bytes=10_000_000)
+    cache.put(_item("a"), _jpeg(2560, 1440))
+    first = cache.thumbnail_for("a")
+    with Image.open(first) as image:
+        assert max(image.size) == 512
+    assert cache.thumbnail_for("a") == first  # made once
+
+    cache.put(_item("a", "v2"), _jpeg(1440, 2560))
+    second = cache.thumbnail_for("a")
+    assert second != first and not first.exists()  # a new version replaces it
+    cache.remove({"a"})
+    assert not second.exists()
+    assert cache.thumbnail_for("a") is None
+
+
+def test_thumbnail_falls_back_when_unmakeable(tmp_path) -> None:
+    cache = PhotoCache(tmp_path, max_items=5, max_bytes=10_000)
+    cache.put(_item("a"), b"not a jpeg")
+    assert cache.thumbnail_for("a") is None
+
+
+def test_api_serves_thumbnail_or_full_image(
+    client: TestClient, tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytest.importorskip("PIL")
+    service = _service(tmp_path, FakeSource())
+    full = _jpeg(800, 400)  # under the test cache's 10 kB cap
+    service.cache.put(_item("a"), full)
+    service.cache.put(_item("b"), b"jpeg-b")
+    monkeypatch.setattr(api, "get_photo_service", lambda: service)
+
+    thumb = client.get("/api/photos/a?size=thumb")
+    assert thumb.status_code == 200 and 0 < len(thumb.content) < len(full)
+    assert client.get("/api/photos/b?size=thumb").content == b"jpeg-b"
+    assert client.get("/api/photos/a?size=huge").status_code == 422

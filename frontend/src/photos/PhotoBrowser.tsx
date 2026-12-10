@@ -103,7 +103,7 @@ export function PhotoBrowser({ photos, apiBaseUrl, onClose, onSetHidden }: { pho
                 {listed.map((photo) => (
                   <li key={photo.id}>
                     <button className={photo.hidden ? 'is-hidden' : ''} onClick={() => { setPreview({ ids: listed.map((p) => p.id), id: photo.id }); setFailed(false) }} aria-label={`${resolveCaption(photo)?.text ?? photo.name}${photo.hidden ? ' (hidden)' : ''}`}>
-                      <img src={photoUrl(apiBaseUrl, photo.id, photo.version)} alt="" loading="lazy" decoding="async" draggable={false} />
+                      <img src={photoUrl(apiBaseUrl, photo.id, photo.version, true)} alt="" loading="lazy" decoding="async" draggable={false} />
                       {photo.hidden && <span className="photo-hidden-badge" aria-hidden="true"><EyeSlash /></span>}
                     </button>
                   </li>

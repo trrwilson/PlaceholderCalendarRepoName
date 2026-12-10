@@ -6,6 +6,7 @@ import uuid
 from datetime import date, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from fastapi import (
     APIRouter,
@@ -1332,12 +1333,16 @@ def photos_snapshot(request: Request) -> PhotoStreamSnapshot:
 
 
 @router.get("/photos/{photo_id}")
-def photo_image(request: Request, photo_id: str) -> FileResponse:
+def photo_image(
+    request: Request, photo_id: str, size: Literal["full", "thumb"] = "full"
+) -> FileResponse:
     _require_local(request)
     service = get_photo_service()
     if service is None:
         raise HTTPException(status_code=409, detail="photo stream is disabled")
-    path = service.cache.path_for(photo_id)
+    # A thumbnail that can't be made (no Pillow) falls back to the full image.
+    thumb = service.cache.thumbnail_for(photo_id) if size == "thumb" else None
+    path = thumb or service.cache.path_for(photo_id)
     if path is None:
         raise HTTPException(status_code=404, detail="no such photo")
     # The kiosk requests ?v=<version>, so a given URL's bytes never change.

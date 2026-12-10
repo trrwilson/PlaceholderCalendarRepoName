@@ -39,3 +39,12 @@ describe('PhotoBrowser', () => {
     expect(await screen.findByText(/Couldn't change that/)).toBeInTheDocument()
   })
 })
+
+describe('PhotoBrowser thumbnails', () => {
+  it('loads the grid from thumbnails and the preview from the full image', () => {
+    const { container } = render(<PhotoBrowser photos={[photo('a')]} apiBaseUrl="" onClose={() => undefined} onSetHidden={async () => true} />)
+    expect(container.querySelector('.photo-browser-grid img')?.getAttribute('src')).toBe('/api/photos/a?v=v1&size=thumb')
+    fireEvent.click(screen.getByRole('button', { name: 'a.jpg' }))
+    expect(screen.getByRole('img', { name: 'a.jpg' }).getAttribute('src')).toBe('/api/photos/a?v=v1')
+  })
+})

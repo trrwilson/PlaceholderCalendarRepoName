@@ -16,6 +16,7 @@ from request handlers, so every public method takes one lock.
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import logging
 import os
@@ -38,6 +39,16 @@ def _filename(photo_id: str) -> str:
     """Provider ids can contain ``!`` and other characters awkward on Windows;
     a hash is filesystem-safe and stable."""
     return hashlib.sha256(photo_id.encode("utf-8")).hexdigest()[:32] + ".jpg"
+
+
+THUMB_DIRNAME = "thumbs"
+# Longest side of a browser-grid thumbnail (grid cells top out near 420 CSS px).
+THUMB_PX = 512
+
+
+def _thumb_name(photo_id: str, version: str) -> str:
+    stem = _filename(photo_id).removesuffix(".jpg")
+    return f"{stem}-{hashlib.sha256(version.encode('utf-8')).hexdigest()[:8]}.jpg"
 
 
 class PhotoCache:
@@ -79,6 +90,41 @@ class PhotoCache:
                 return None
         path = self._dir / _filename(photo_id)
         return path if path.is_file() else None
+
+    def thumbnail_for(self, photo_id: str) -> Path | None:
+        """A small JPEG of a cached photo for the browser grid, made once per
+        version and kept beside the cache. None when it can't be made (no
+        Pillow, unreadable image) — callers fall back to the full image."""
+        item = self.get(photo_id)
+        source = self.path_for(photo_id)
+        if item is None or source is None:
+            return None
+        path = self._dir / THUMB_DIRNAME / _thumb_name(photo_id, item.version)
+        if path.is_file():
+            return path
+        try:
+            from PIL import Image, ImageOps
+        except ImportError:
+            return None
+        try:
+            with Image.open(source) as image:
+                image = ImageOps.exif_transpose(image).convert("RGB")
+                image.thumbnail((THUMB_PX, THUMB_PX))
+                buffer = io.BytesIO()
+                image.save(buffer, "JPEG", quality=80, optimize=True)
+        except (OSError, ValueError) as exc:
+            logger.info("photo cache: no thumbnail for %s: %s", item.name, exc)
+            return None
+        path.parent.mkdir(parents=True, exist_ok=True)
+        # Drop a stale version's thumbnail before writing this one.
+        for old in path.parent.glob(f"{path.name.rsplit('-', 1)[0]}-*.jpg"):
+            old.unlink(missing_ok=True)
+        return path if self._write_bytes(path, buffer.getvalue()) else None
+
+    def make_thumbnails(self) -> int:
+        """Make any missing thumbnails (sync worker thread). Returns how many
+        photos have one."""
+        return sum(self.thumbnail_for(pid) is not None for pid in self.ids())
 
     def total_bytes(self) -> int:
         with self._lock:
@@ -124,6 +170,7 @@ class PhotoCache:
                 if self._photos.pop(photo_id, None) is not None:
                     removed += 1
                     (self._dir / _filename(photo_id)).unlink(missing_ok=True)
+                    self._remove_thumbs(photo_id)
             if removed:
                 self._persist_locked()
         return removed
@@ -172,6 +219,16 @@ class PhotoCache:
         for path in self._dir.glob("*.jpg"):
             if path.name not in keep:
                 path.unlink(missing_ok=True)
+        with self._lock:
+            current = {_thumb_name(pid, p.version) for pid, p in self._photos.items()}
+        for path in (self._dir / THUMB_DIRNAME).glob("*.jpg"):
+            if path.name not in current:
+                path.unlink(missing_ok=True)
+
+    def _remove_thumbs(self, photo_id: str) -> None:
+        stem = _filename(photo_id).removesuffix(".jpg")
+        for path in (self._dir / THUMB_DIRNAME).glob(f"{stem}-*.jpg"):
+            path.unlink(missing_ok=True)
 
     # -- io --------------------------------------------------------------------
 
