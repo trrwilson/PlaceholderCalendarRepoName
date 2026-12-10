@@ -48,3 +48,15 @@ describe('PhotoBrowser thumbnails', () => {
     expect(screen.getByRole('img', { name: 'a.jpg' }).getAttribute('src')).toBe('/api/photos/a?v=v1')
   })
 })
+
+describe('PhotoBrowser scroll', () => {
+  it('returns to the grid where it was scrolled', () => {
+    const { container } = render(<PhotoBrowser photos={[photo('a'), photo('b'), photo('c')]} apiBaseUrl="" onClose={() => undefined} onSetHidden={async () => true} />)
+    const grid = () => container.querySelector('.photo-browser-grid') as HTMLElement
+    grid().scrollTop = 640
+    fireEvent.click(screen.getByRole('button', { name: 'c.jpg' }))
+    expect(container.querySelector('.photo-browser-grid')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '‹ All photos' }))
+    expect(grid().scrollTop).toBe(640)
+  })
+})

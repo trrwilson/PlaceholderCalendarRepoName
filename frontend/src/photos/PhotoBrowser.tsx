@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 
 import { resolveCaption } from './captionLayout'
 import type { PhotoItem } from './types'
@@ -25,15 +25,39 @@ export function PhotoBrowser({ photos, apiBaseUrl, onClose, onSetHidden }: { pho
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const start = useRef<{ x: number; y: number } | null>(null)
+  // The grid unmounts behind the preview; coming back restores where it was
+  // scrolled to, then nudges the last-previewed photo into view (it may have
+  // been stepped to from the preview).
+  const grid = useRef<HTMLUListElement | null>(null)
+  const gridScroll = useRef(0)
+  const lastPreviewed = useRef<string | null>(null)
+  const openPreview = (ids: string[], id: string) => {
+    gridScroll.current = grid.current?.scrollTop ?? 0
+    setPreview({ ids, id })
+    setFailed(false)
+  }
+  const closePreview = () => {
+    lastPreviewed.current = preview?.id ?? null
+    setPreview(null)
+  }
+  useLayoutEffect(() => {
+    const element = grid.current
+    if (preview || !element) return
+    element.scrollTop = gridScroll.current
+    const id = lastPreviewed.current
+    lastPreviewed.current = null
+    if (id) element.querySelector(`[data-photo-id="${CSS.escape(id)}"]`)?.scrollIntoView?.({ block: 'nearest' })
+  }, [preview])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
-      if (preview) setPreview(null)
+      if (preview) closePreview()
       else onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onClose, preview])
 
   const byId = new Map(photos.map((p) => [p.id, p]))
@@ -77,7 +101,7 @@ export function PhotoBrowser({ photos, apiBaseUrl, onClose, onSetHidden }: { pho
               {current.hidden && <span className="photo-hidden-badge photo-hidden-badge-large" aria-hidden="true"><EyeSlash /></span>}
             </div>
             <div className="photo-browser-bar">
-              <button className="quiet-action" onClick={() => setPreview(null)}>‹ All photos</button>
+              <button className="quiet-action" onClick={closePreview}>‹ All photos</button>
               <span className="photo-browser-status">{current.hidden ? 'Hidden from the slideshow' : 'In the slideshow'}{failed && <em> · Couldn't change that — try again</em>}</span>
               {live.length > 1 && <button className="quiet-action" onClick={() => step(-1)} aria-label="Previous photo">‹</button>}
               {live.length > 1 && <button className="quiet-action" onClick={() => step(1)} aria-label="Next photo">›</button>}
@@ -99,10 +123,10 @@ export function PhotoBrowser({ photos, apiBaseUrl, onClose, onSetHidden }: { pho
             {listed.length === 0 ? (
               <p className="photo-browser-empty">{filter === 'hidden' ? 'No hidden photos. Hide one from its details on Home.' : 'No photos here.'}</p>
             ) : (
-              <ul className="photo-browser-grid">
+              <ul className="photo-browser-grid" ref={grid}>
                 {listed.map((photo) => (
-                  <li key={photo.id}>
-                    <button className={photo.hidden ? 'is-hidden' : ''} onClick={() => { setPreview({ ids: listed.map((p) => p.id), id: photo.id }); setFailed(false) }} aria-label={`${resolveCaption(photo)?.text ?? photo.name}${photo.hidden ? ' (hidden)' : ''}`}>
+                  <li key={photo.id} data-photo-id={photo.id}>
+                    <button className={photo.hidden ? 'is-hidden' : ''} onClick={() => openPreview(listed.map((p) => p.id), photo.id)} aria-label={`${resolveCaption(photo)?.text ?? photo.name}${photo.hidden ? ' (hidden)' : ''}`}>
                       <img src={photoUrl(apiBaseUrl, photo.id, photo.version, true)} alt="" loading="lazy" decoding="async" draggable={false} />
                       {photo.hidden && <span className="photo-hidden-badge" aria-hidden="true"><EyeSlash /></span>}
                     </button>
