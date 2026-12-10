@@ -805,3 +805,42 @@ body { transition: background-color .4s ease, color .4s ease; }
 .debug-filter { display: inline-flex; align-items: center; gap: .5em; min-height: clamp(48px, 3vw, 100px); padding: 0 1em; border: 2px solid var(--line-dark); border-radius: 999px; background: var(--warm); font-weight: 700; }
 .debug-filter[aria-pressed='true'] { color: var(--on-ink); border-color: var(--ink); background: var(--ink); }
 .debug-filter[aria-pressed='true'] .debug-count { color: inherit; opacity: .8; }
+
+/* Photo overrides: the Undo chip on the tile, the all-hidden state, and the
+   All photos browser (hide/show from the slideshow; source folder untouched). */
+.photo-tile-notice { position: absolute; z-index: 3; left: 50%; bottom: clamp(10px, .8vw, 26px); transform: translateX(-50%); display: flex; align-items: center; gap: clamp(10px, .8vw, 24px); padding: clamp(6px, .4vw, 14px) clamp(8px, .5vw, 16px) clamp(6px, .4vw, 14px) clamp(16px, 1vw, 32px); border-radius: 999px; color: var(--on-media); background: #14201ecc; font-size: clamp(14px, .85vw, 29px); font-weight: 600; white-space: nowrap; }
+.photo-tile-notice button { min-height: clamp(40px, 2.6vw, 80px); padding: 0 clamp(14px, 1vw, 32px); border: 0; border-radius: 999px; color: var(--ink); background: var(--surface); font-weight: 800; }
+.photo-tile.photos-all-hidden { background: var(--surface); border-style: dashed; }
+.photos-all-hidden button { display: grid; place-content: center; gap: 6px; width: 100%; height: 100%; border: 0; color: var(--ink-soft); background: transparent; font-size: clamp(14px, .85vw, 29px); }
+.photos-all-hidden strong { color: var(--ink); font-size: 1.15em; }
+.photo-browser { width: min(2600px, 100%); height: min(90vh, 100%); }
+.photo-browser-head { display: flex; align-items: center; gap: clamp(14px, 1.2vw, 40px); padding-right: clamp(54px, 3.4vw, 80px); }
+.photo-browser-head .section-kicker { margin: 0; }
+.photo-browser-filters { display: flex; gap: clamp(6px, .5vw, 16px); }
+.photo-browser-filters button { min-height: clamp(44px, 2.8vw, 90px); padding: 0 clamp(14px, 1vw, 34px); border: 2px solid var(--line-dark); border-radius: 999px; color: var(--ink); background: var(--surface); font-size: clamp(14px, .85vw, 29px); font-weight: 700; }
+.photo-browser-filters button span { color: var(--muted); }
+.photo-browser-filters button.is-active { color: var(--on-ink); background: var(--ink); border-color: var(--ink); }
+.photo-browser-filters button.is-active span { color: inherit; opacity: .75; }
+.photo-browser-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(150px, 11vw, 420px), 1fr)); gap: clamp(8px, .6vw, 20px); margin: 0; padding: 0; list-style: none; overflow: auto; }
+.photo-browser-grid button { position: relative; display: block; width: 100%; aspect-ratio: 4 / 3; padding: 0; border: 0; border-radius: 10px; overflow: hidden; background: var(--media-bg); }
+.photo-browser-grid img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.photo-browser-grid button.is-hidden img, .photo-browser-stage img.is-hidden { opacity: .35; filter: grayscale(.7); }
+.photo-hidden-badge { position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: clamp(30px, 2vw, 64px); height: clamp(30px, 2vw, 64px); border-radius: 50%; color: var(--on-media); background: #14201ecc; }
+.photo-hidden-badge svg { width: 60%; height: 60%; }
+.photo-hidden-badge-large { top: 16px; right: 16px; width: clamp(48px, 3vw, 96px); height: clamp(48px, 3vw, 96px); }
+.photo-browser-empty { place-self: center; margin: auto; color: var(--muted); font-size: clamp(16px, 1vw, 34px); font-weight: 600; }
+.photo-browser-preview { display: flex; flex-direction: column; gap: clamp(10px, .8vw, 26px); min-height: 0; flex: 1; }
+.photo-browser-stage { position: relative; flex: 1; min-height: 0; border-radius: 12px; overflow: hidden; background: var(--media-bg); touch-action: pan-y; user-select: none; }
+.photo-browser-stage img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.photo-browser-bar { display: flex; align-items: center; gap: clamp(8px, .6vw, 20px); }
+.photo-browser-bar button { min-height: clamp(54px, 3.2vw, 100px); padding: 0 clamp(18px, 1.2vw, 40px); border: 0; border-radius: 9px; color: var(--on-ink); background: var(--ink); font-size: clamp(15px, .9vw, 30px); font-weight: 700; }
+.photo-browser-bar .quiet-action { color: var(--ink-soft); background: var(--warm); }
+.photo-browser-bar button:disabled { opacity: .6; }
+.photo-browser-status { flex: 1; color: var(--ink-soft); font-size: clamp(15px, .9vw, 30px); }
+.photo-browser-status em { color: var(--danger-text); font-style: normal; }
+/* Modal close (×): drawn, not a font glyph. The glyph's text box (2em at the
+   kiosk's base size, plus line-height) is taller than the button and spilled
+   downward, so the × sat visibly low; two centred bars can't drift. */
+.close-detail { padding: 0; font-size: 0; line-height: 0; }
+.close-detail::before, .close-detail::after { content: ''; position: absolute; inset: 0; width: 46%; height: max(3px, 7%); margin: auto; border-radius: 2px; background: currentColor; transform: rotate(45deg); }
+.close-detail::after { transform: rotate(-45deg); }

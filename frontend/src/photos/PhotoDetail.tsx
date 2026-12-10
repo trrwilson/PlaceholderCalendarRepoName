@@ -8,10 +8,12 @@ import { photoUrl } from './usePhotoStream'
 /**
  * "More details" for one photo, opened by tapping the middle of the Home photo
  * tile. Same dismissable modal grammar as the camera clip player (scrim tap,
- * ×, Escape). Display only: nothing here edits or deletes the photo. Rows with
- * no data are left out rather than shown empty.
+ * ×, Escape). Nothing here edits or deletes the photo itself; the one action
+ * is hiding it from the slideshow (a kiosk-local override), plus the way into
+ * the browser where hidden photos come back. Rows with no data are left out
+ * rather than shown empty.
  */
-export function PhotoDetail({ photo, apiBaseUrl, onClose }: { photo: PhotoItem; apiBaseUrl: string; onClose: () => void }) {
+export function PhotoDetail({ photo, apiBaseUrl, onClose, onHide, onBrowse, total }: { photo: PhotoItem; apiBaseUrl: string; onClose: () => void; onHide?: () => void; onBrowse?: () => void; total?: number }) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
     window.addEventListener('keydown', onKey)
@@ -43,7 +45,11 @@ export function PhotoDetail({ photo, apiBaseUrl, onClose }: { photo: PhotoItem; 
             {tags.length > 0 && <Fact label="Tags"><span className="photo-detail-tags">{tags.map((tag) => <span key={tag}>{tag}</span>)}</span></Fact>}
             <Fact label="File">{photo.name}{file && <small>{file}</small>}</Fact>
           </dl>
-          <div className="detail-actions"><button onClick={onClose}>Done</button></div>
+          <div className="detail-actions">
+            {onHide && <button className="quiet-action" onClick={onHide}>Hide from slideshow</button>}
+            {onBrowse && <button className="quiet-action" onClick={onBrowse}>All photos{total ? ` (${total})` : ''} ›</button>}
+            <button onClick={onClose}>Done</button>
+          </div>
         </div>
       </section>
     </div>

@@ -440,3 +440,81 @@ def test_request_sync_threadsafe_wakes_the_loop_from_another_thread() -> None:
         assert asyncio.run(scenario()) == 1
     finally:
         photos._reset_for_tests()
+
+
+# -- kiosk overrides ------------------------------------------------------------
+
+
+def test_overrides_hide_survive_reload_and_unhide_deletes(tmp_path) -> None:
+    from app.photos.overrides import PhotoOverrides
+
+    path = tmp_path / "o.json"
+    overrides = PhotoOverrides(path)
+    overrides.set_hidden(_item("a"), True)
+    assert PhotoOverrides(path).hidden_ids() == {"a"}
+    overrides.set_hidden(_item("a"), False)
+    assert PhotoOverrides(path).hidden_ids() == set()
+
+
+def test_overrides_orphans_linger_then_expire(tmp_path) -> None:
+    from datetime import date, timedelta
+
+    from app.photos.overrides import PhotoOverrides
+
+    today = [date(2026, 12, 1)]
+    overrides = PhotoOverrides(tmp_path / "o.json", today=lambda: today[0])
+    overrides.set_hidden(_item("a"), True)
+    assert overrides.reconcile([]) is False  # removed upstream: kept, harmless
+    assert overrides.hidden_ids() == {"a"}
+    today[0] += timedelta(days=31)
+    assert overrides.reconcile([]) is True
+    assert overrides.hidden_ids() == set()
+
+
+def test_overrides_follow_a_reuploaded_twin(tmp_path) -> None:
+    from app.photos.overrides import PhotoOverrides
+
+    taken = datetime(2026, 7, 4, 18)
+    overrides = PhotoOverrides(tmp_path / "o.json")
+    overrides.set_hidden(_item("a", taken=taken), True)
+    twin = PhotoItem(id="b", name="a.jpg", version="v1", taken_at=taken)
+    assert overrides.reconcile([twin]) is True  # the hidden id moved: snapshot changes
+    assert overrides.hidden_ids() == {"b"}
+    # Undated photos are never re-attached by name alone.
+    overrides.set_hidden(_item("c"), True)
+    assert overrides.reconcile([twin, PhotoItem(id="d", name="c.jpg", version="v1")]) is False
+    assert overrides.hidden_ids() == {"b", "c"}
+
+
+def test_corrupt_overrides_start_empty(tmp_path) -> None:
+    from app.photos.overrides import PhotoOverrides
+
+    (tmp_path / "o.json").write_text("{nope")
+    assert PhotoOverrides(tmp_path / "o.json").hidden_ids() == set()
+
+
+def test_api_override_hides_pushes_and_gates(
+    client: TestClient, tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.photos.overrides import PhotoOverrides
+
+    pushed: list = []
+
+    async def broadcast(message) -> None:
+        pushed.append(message)
+
+    service = _service(
+        tmp_path, FakeSource(), overrides=PhotoOverrides(tmp_path / "o.json"), broadcast=broadcast
+    )
+    service.cache.put(_item("a"), b"jpeg-a")
+    monkeypatch.setattr(api, "get_photo_service", lambda: service)
+
+    assert client.put("/api/photos/a/override", json={"hidden": True}).status_code == 200
+    assert client.get("/api/photos").json()["photos"][0]["hidden"] is True
+    assert pushed and pushed[-1].photos.photos[0].hidden is True
+    assert client.put("/api/photos/zz/override", json={"hidden": True}).status_code == 404
+    assert client.put("/api/photos/a/override", json={"hidden": False}).status_code == 200
+    assert client.get("/api/photos").json()["photos"][0]["hidden"] is False
+
+    monkeypatch.setattr(api, "_require_unlocked", _locked)
+    assert client.put("/api/photos/a/override", json={"hidden": True}).status_code == 423

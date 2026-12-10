@@ -835,6 +835,9 @@ class Settings(BaseSettings):
     # Blank ⇒ the first account in the token cache.
     photos_account: str | None = None
     photos_cache_dir: str = ".photo_cache"
+    # Photos hidden from the slideshow at the kiosk. Outside the cache dir on
+    # purpose: rebuilding the cache must not forget them.
+    photos_overrides_path: str = "photo-overrides.json"
     photos_cache_max_items: int = 500
     photos_cache_max_mb: int = 1024
     photos_sync_interval_seconds: int = 600

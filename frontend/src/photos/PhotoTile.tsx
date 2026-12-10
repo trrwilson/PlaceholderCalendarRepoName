@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 
 import { chooseSkew, freeBand, OPPOSITE, reconcileOrder, resolveCaption, shuffled, shuffledAvoidingRecent, type ResolvedCaption, type Skew } from './captionLayout'
 import type { PhotoItem } from './types'
@@ -33,8 +33,11 @@ type Layer = { src: string; photo: PhotoItem; caption: ResolvedCaption | null; s
  *
  * Two stacked layers: the incoming photo is decoded off-screen first, then its
  * layer fades in over the outgoing one, so there's never a blank flash.
+ *
+ * `notice` (e.g. the "Photo hidden · Undo" chip) floats over the photo and
+ * keeps its touches to itself.
  */
-export function PhotoTile({ photos, apiBaseUrl, paused = false, onOpen, minRepeatGap = PHOTO_MIN_REPEAT_GAP }: { photos: PhotoItem[]; apiBaseUrl: string; paused?: boolean; onOpen?: (photo: PhotoItem) => void; minRepeatGap?: number }) {
+export function PhotoTile({ photos, apiBaseUrl, paused = false, onOpen, minRepeatGap = PHOTO_MIN_REPEAT_GAP, notice = null }: { photos: PhotoItem[]; apiBaseUrl: string; paused?: boolean; onOpen?: (photo: PhotoItem) => void; minRepeatGap?: number; notice?: ReactNode }) {
   const [order, setOrder] = useState<string[]>(() => shuffled(photos.map((p) => p.id)))
   const [currentId, setCurrentId] = useState<string | null>(null)
   const [layers, setLayers] = useState<{ a: Layer | null; b: Layer | null; front: 'a' | 'b' }>({ a: null, b: null, front: 'a' })
@@ -172,6 +175,7 @@ export function PhotoTile({ photos, apiBaseUrl, paused = false, onOpen, minRepea
           </figure>
         )
       })}
+      {notice && <div className="photo-tile-notice" onPointerDown={(event) => event.stopPropagation()} onPointerUp={(event) => event.stopPropagation()}>{notice}</div>}
     </section>
   )
 }

@@ -30,10 +30,11 @@ import type { SunTimes } from './theme/sun'
 import { useActivityPing } from './presence/useActivityPing'
 import { useCameraActivity } from './camera/useCameraActivity'
 import type { StoredClip } from './camera/types'
+import { PhotoBrowser } from './photos/PhotoBrowser'
 import { PhotoDetail } from './photos/PhotoDetail'
 import { PhotoTile } from './photos/PhotoTile'
 import type { PhotoItem, PhotoStreamSnapshot } from './photos/types'
-import { usePhotoStream } from './photos/usePhotoStream'
+import { setPhotoHidden, usePhotoStream } from './photos/usePhotoStream'
 import { NotesPane } from './notes/NotesPane'
 import { useNotesSttConfig } from './notes/useNotesSttConfig'
 
@@ -1020,6 +1021,9 @@ function HolidayNote({ date, className }: { date: Date; className: string }) {
   )
 }
 
+// How long the "Photo hidden · Undo" chip stays on the photo tile.
+const PHOTO_UNDO_MS = 8_000
+
 function HomeView({ now, todayEvents, todaySpans, events, stripLoadedRange, onExpandStripRange, calendarById, onSelect, colorMode, calendarAlert, camera, redacting, onSelectClip, apiBaseUrl, photos, todo = null }: { todo?: ReactNode; now: Date; todayEvents: CalendarEvent[]; todaySpans: CalendarEvent[]; events: CalendarEvent[]; stripLoadedRange: { start: Date; end: Date }; onExpandStripRange: (day: Date) => void; calendarById: Map<string, Calendar>; onSelect: (event: CalendarEvent) => void; colorMode: SemanticColorMode; calendarAlert: { account: string | null; onConnect: () => void } | null; camera: ReturnType<typeof useCameraActivity>; redacting: boolean; onSelectClip: (clip: StoredClip) => void; apiBaseUrl: string; photos: PhotoStreamSnapshot }) {
   const [openDay, setOpenDay] = useState<Date | null>(null)
   // With To Do on, its tile replaces the Today schedule: the day strip below already
@@ -1032,15 +1036,38 @@ function HomeView({ now, todayEvents, todaySpans, events, stripLoadedRange, onEx
   const showPhotos = photos.enabled && photos.photos.length > 0 && !redacting
   // Photo details pause the slideshow; privacy mode closes them with the tile.
   const [openPhoto, setOpenPhoto] = useState<PhotoItem | null>(null)
+  // Hidden photos (kiosk overrides) stay cached and browsable but leave the
+  // slideshow; hiding one offers a brief Undo chip on the tile.
+  const [browsingPhotos, setBrowsingPhotos] = useState(false)
+  const [undoPhoto, setUndoPhoto] = useState<PhotoItem | null>(null)
+  useEffect(() => {
+    if (!undoPhoto) return
+    const id = window.setTimeout(() => setUndoPhoto(null), PHOTO_UNDO_MS)
+    return () => window.clearTimeout(id)
+  }, [undoPhoto])
+  const slideshowPhotos = photos.photos.filter((photo) => !photo.hidden)
+  const hidePhoto = async (photo: PhotoItem) => {
+    setOpenPhoto(null)
+    if (await setPhotoHidden(apiBaseUrl, photo.id, true)) setUndoPhoto(photo)
+  }
+  const undoHide = () => {
+    if (undoPhoto) void setPhotoHidden(apiBaseUrl, undoPhoto.id, false)
+    setUndoPhoto(null)
+  }
+  const photoPaused = openDay !== null || openPhoto !== null || browsingPhotos
+  const photoSlot = slideshowPhotos.length > 0
+    ? <PhotoTile photos={slideshowPhotos} apiBaseUrl={apiBaseUrl} paused={photoPaused} onOpen={setOpenPhoto} notice={undoPhoto ? <><span>Photo hidden</span><button onClick={undoHide}>Undo</button></> : null} />
+    : <section className="photo-tile photos-all-hidden" aria-label="Photos"><button onClick={() => setBrowsingPhotos(true)}><strong>All photos are hidden</strong><span>Choose some to show ›</span></button></section>
   return <div className="home-view"><div className={`home-grid${todo ? ' has-todo' : ''}`}>
-    {todo && showPhotos && <PhotoTile photos={photos.photos} apiBaseUrl={apiBaseUrl} paused={openDay !== null || openPhoto !== null} onOpen={setOpenPhoto} />}
+    {todo && showPhotos && photoSlot}
     {todo && !showPhotos && <section className="photos-placeholder" aria-label="Photos"><p className="section-kicker">Photos</p><p className="photos-placeholder-note">Coming soon</p></section>}
     {todo ? todo : <section className="today-schedule"><div className="view-heading"><div><p className="section-kicker">Today</p><HolidayNote date={now} className="holiday-note-home" /></div></div>{todaySpans.length > 0 && <div className="today-banners">{todaySpans.map((event) => <SpanBanner event={event} calendar={calendarById.get(event.calendar_id)} now={now} onSelect={onSelect} colorMode={colorMode} key={event.id} />)}</div>}{todayEvents.length ? <div className="large-agenda">{todayEvents.map((event) => <LargeEvent event={event} calendar={calendarById.get(event.calendar_id)} onSelect={onSelect} past={new Date(event.ends_at) < now} colorMode={colorMode} key={event.id} />)}</div> : todaySpans.length ? null : <EmptyState text="A clear rest of the day." />}</section>}
     <NotesPane apiBaseUrl={apiBaseUrl} redacting={redacting} />
     <DayStrip now={now} events={events} loadedRange={stripLoadedRange} onExpandRange={onExpandStripRange} calendarById={calendarById} onSelect={onSelect} colorMode={colorMode} onOpenDay={setOpenDay} />
-    {calendarAlert ? <section className="exception-card"><span className="exception-mark">!</span><div><p className="section-kicker">Needs attention</p><strong>Calendar sign-in needed</strong><span>{calendarAlert.account ? `Reconnect ${calendarAlert.account}` : 'Connect a household calendar'}</span></div><button onClick={calendarAlert.onConnect}>Connect</button></section> : camera.available && camera.clips.length > 0 ? <CameraGalleryCard camera={camera} redacting={redacting} onSelectClip={onSelectClip} apiBaseUrl={apiBaseUrl} /> : showPhotos && !todo ? <PhotoTile photos={photos.photos} apiBaseUrl={apiBaseUrl} paused={openDay !== null || openPhoto !== null} onOpen={setOpenPhoto} /> : null}
+    {calendarAlert ? <section className="exception-card"><span className="exception-mark">!</span><div><p className="section-kicker">Needs attention</p><strong>Calendar sign-in needed</strong><span>{calendarAlert.account ? `Reconnect ${calendarAlert.account}` : 'Connect a household calendar'}</span></div><button onClick={calendarAlert.onConnect}>Connect</button></section> : camera.available && camera.clips.length > 0 ? <CameraGalleryCard camera={camera} redacting={redacting} onSelectClip={onSelectClip} apiBaseUrl={apiBaseUrl} /> : showPhotos && !todo ? photoSlot : null}
   </div>
-  {openPhoto && showPhotos && <PhotoDetail photo={openPhoto} apiBaseUrl={apiBaseUrl} onClose={() => setOpenPhoto(null)} />}
+  {openPhoto && showPhotos && <PhotoDetail photo={openPhoto} apiBaseUrl={apiBaseUrl} onClose={() => setOpenPhoto(null)} onHide={() => void hidePhoto(openPhoto)} onBrowse={() => { setOpenPhoto(null); setBrowsingPhotos(true) }} total={photos.photos.length} />}
+  {browsingPhotos && showPhotos && <PhotoBrowser photos={photos.photos} apiBaseUrl={apiBaseUrl} onClose={() => setBrowsingPhotos(false)} onSetHidden={(id, hidden) => setPhotoHidden(apiBaseUrl, id, hidden)} />}
   {openDay && <DayEventsSheet day={openDay} events={events} calendarById={calendarById} colorMode={colorMode} onSelect={(event) => { setOpenDay(null); onSelect(event) }} onClose={() => setOpenDay(null)} />}
   </div>
 }

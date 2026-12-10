@@ -53,6 +53,7 @@ from app.models import (
     NotesSttProviderInfo,
     NoteTranscription,
     NoteUpdateRequest,
+    PhotoOverrideRequest,
     PhotoStreamSnapshot,
     PresenceActivityRequest,
     PresenceDiagnostics,
@@ -1315,7 +1316,8 @@ def presence_activity(request: Request, body: PresenceActivityRequest) -> None:
 # The Home slideshow tile's curated OneDrive folder, mirrored to a local disk
 # cache by `app.photos` (docs/photo-stream-plan.md). Reads are LAN-gated and serve
 # only the cache — never a live Graph call. There is deliberately no delete/edit
-# route (display-only). Privacy-mode read behaviour is an open question (plan Q2):
+# route; the one write is a kiosk-local hide/show override, never upstream.
+# Privacy-mode read behaviour is an open question (plan Q2):
 # reads stay available while locked, matching the eufy gallery, and the frontend
 # decides what to show.
 
@@ -1354,6 +1356,22 @@ def photos_sync(request: Request) -> dict[str, str]:
         raise HTTPException(status_code=409, detail="photo stream is disabled")
     service.request_sync()
     return {"status": "requested"}
+
+
+@router.put("/photos/{photo_id}/override")
+async def photo_override(
+    request: Request, photo_id: str, body: PhotoOverrideRequest
+) -> dict[str, bool]:
+    """Hide/unhide one photo from the slideshow at the kiosk. A local
+    preference only — the OneDrive folder is never touched."""
+    _require_local(request)
+    _require_unlocked()
+    service = get_photo_service()
+    if service is None:
+        raise HTTPException(status_code=409, detail="photo stream is disabled")
+    if not await service.set_hidden(photo_id, body.hidden):
+        raise HTTPException(status_code=404, detail="no such photo")
+    return {"hidden": body.hidden}
 
 
 # -- eufy camera clip gallery -------------------------------------------------

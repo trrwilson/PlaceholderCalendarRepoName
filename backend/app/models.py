@@ -631,9 +631,16 @@ class PhotoItem(BaseModel):
     added_at: datetime | None = None
     original_type: str | None = None
     original_bytes: int | None = None
+    # Kiosk override (app/photos/overrides.py), set per snapshot — never stored
+    # in the cache. Hidden photos stay cached but leave the slideshow.
+    hidden: bool = False
 
 
 PhotoStreamStatus = Literal["disabled", "starting", "ok", "needs_sign_in", "error"]
+
+
+class PhotoOverrideRequest(BaseModel):
+    hidden: bool
 
 
 class PhotoStreamSnapshot(BaseModel):

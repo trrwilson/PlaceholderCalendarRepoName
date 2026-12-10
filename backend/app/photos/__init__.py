@@ -53,6 +53,7 @@ def get_photo_service() -> PhotoStreamService | None:
     if _service is None:
         from app.photos.cache import PhotoCache
         from app.photos.onedrive import OneDriveFolderSource
+        from app.photos.overrides import PhotoOverrides
         from app.photos.service import PhotoStreamService
         from app.realtime import connections
 
@@ -78,6 +79,7 @@ def get_photo_service() -> PhotoStreamService | None:
                     "meta3",
                 )
             ),
+            overrides=PhotoOverrides(settings.photos_overrides_path),
             interval_seconds=settings.photos_sync_interval_seconds,
             broadcast=connections.broadcast,
         )

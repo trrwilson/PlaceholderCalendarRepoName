@@ -47,3 +47,19 @@ export function usePhotoStream(apiBaseUrl: string): PhotoStreamSnapshot {
 export function photoUrl(apiBaseUrl: string, id: string, version: string): string {
   return `${apiBaseUrl}/api/photos/${encodeURIComponent(id)}?v=${encodeURIComponent(version)}`
 }
+
+/** Hide/show one photo in the slideshow (a kiosk-local override; the source
+ * folder is untouched). The pushed snapshot carries the result; this only
+ * reports whether the backend accepted it (423 while privacy-locked). */
+export async function setPhotoHidden(apiBaseUrl: string, id: string, hidden: boolean): Promise<boolean> {
+  try {
+    const response = await fetch(`${apiBaseUrl}/api/photos/${encodeURIComponent(id)}/override`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hidden }),
+    })
+    return response.ok
+  } catch {
+    return false
+  }
+}

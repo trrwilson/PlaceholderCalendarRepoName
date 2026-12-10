@@ -48,3 +48,18 @@ describe('formatting', () => {
     expect(exposureLine({ ...base, exposure_seconds: 2 })).toBe('2 s')
   })
 })
+
+describe('PhotoDetail actions', () => {
+  it('offers hide and the browser only when wired', () => {
+    const onHide = vi.fn()
+    const onBrowse = vi.fn()
+    render(<PhotoDetail photo={base} apiBaseUrl="" onClose={() => undefined} onHide={onHide} onBrowse={onBrowse} total={12} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Hide from slideshow' }))
+    fireEvent.click(screen.getByRole('button', { name: 'All photos (12) ›' }))
+    expect(onHide).toHaveBeenCalledOnce()
+    expect(onBrowse).toHaveBeenCalledOnce()
+    cleanup()
+    render(<PhotoDetail photo={base} apiBaseUrl="" onClose={() => undefined} />)
+    expect(screen.queryByRole('button', { name: 'Hide from slideshow' })).toBeNull()
+  })
+})

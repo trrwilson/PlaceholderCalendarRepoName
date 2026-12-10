@@ -17,6 +17,7 @@ from typing import Protocol
 from app.models import ApplicationMessage, PhotoItem, PhotoStreamSnapshot, PhotoStreamStatus
 from app.photos.cache import PhotoCache
 from app.photos.onedrive import DeltaResult, NeedsSignIn, PhotoSourceError, Throttled
+from app.photos.overrides import PhotoOverrides
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +38,7 @@ class PhotoStreamService:
         cache: PhotoCache,
         source_key: str,
         interval_seconds: float,
+        overrides: PhotoOverrides | None = None,
         broadcast: Callable[[ApplicationMessage], Awaitable[None]] | None = None,
         clock: Callable[[], datetime] = datetime.now,
     ) -> None:
@@ -46,6 +48,7 @@ class PhotoStreamService:
         # path); a config change invalidates the state and forces a full sync.
         self._source_key = source_key
         self._interval = interval_seconds
+        self._overrides = overrides
         self._broadcast = broadcast
         self._clock = clock
         self._status: PhotoStreamStatus = "starting"
@@ -55,6 +58,8 @@ class PhotoStreamService:
         self._stopping = False
         self._failures = 0
         cache.load()  # cache-backed before any network call
+        if overrides is not None:
+            overrides.reconcile(cache.photos())
         state = cache.load_state()
         if isinstance(state.get("last_sync"), str):
             try:
@@ -68,14 +73,29 @@ class PhotoStreamService:
         return PhotoStreamSnapshot(
             enabled=True,
             status=self._status,
-            photos=self._cache.photos(),
+            photos=self._photos(),
             last_sync=self._last_sync,
             detail=self._detail,
         )
 
+    def _photos(self) -> list[PhotoItem]:
+        photos = self._cache.photos()
+        hidden = self._overrides.hidden_ids() if self._overrides else set()
+        return [p.model_copy(update={"hidden": True}) if p.id in hidden else p for p in photos]
+
     @property
     def cache(self) -> PhotoCache:
         return self._cache
+
+    async def set_hidden(self, photo_id: str, hidden: bool) -> bool:
+        """Hide/unhide one cached photo and push the new snapshot. False when
+        the photo isn't cached (or overrides aren't configured)."""
+        item = self._cache.get(photo_id)
+        if item is None or self._overrides is None:
+            return False
+        self._overrides.set_hidden(item, hidden)
+        await self._push()
+        return True
 
     # -- control -------------------------------------------------------------
 
@@ -132,8 +152,10 @@ class PhotoStreamService:
             self._set_status("error", str(exc) if "folder" in str(exc) else "Photo sync failed")
             self._failures += 1
             return False
+        # A re-uploaded hidden photo inheriting its override changes the snapshot.
+        regrouped = self._overrides.reconcile(self._cache.photos()) if self._overrides else False
         # Metadata-only changes (a caption edit) count too: the kiosk shows them.
-        return before != [p.model_dump() for p in self._cache.photos()]
+        return regrouped or before != [p.model_dump() for p in self._cache.photos()]
 
     def _sync(self) -> None:
         state = self._cache.load_state()

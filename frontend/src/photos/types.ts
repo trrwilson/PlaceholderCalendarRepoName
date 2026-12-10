@@ -27,6 +27,8 @@ export interface PhotoItem {
   added_at?: string | null
   original_type?: string | null
   original_bytes?: number | null
+  // Kiosk override: hidden from the slideshow (still cached, still browsable).
+  hidden?: boolean
 }
 
 export interface PhotoStreamSnapshot {
