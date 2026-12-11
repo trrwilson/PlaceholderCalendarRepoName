@@ -3,7 +3,6 @@
 
 import base64
 import json
-from datetime import datetime
 
 import pytest
 from fastapi.testclient import TestClient
@@ -50,12 +49,12 @@ def test_candidate_is_traced_and_not_captured_by_default(
     assert list(tmp_path.iterdir()) == []
 
 
-def test_candidate_audio_is_written_while_the_capture_window_is_open(
+def test_candidate_audio_is_written_while_capture_is_on(
     monkeypatch: pytest.MonkeyPatch, tmp_path, lines: list[str]
 ) -> None:
     monkeypatch.setenv("MISSION_CONTROL_ALLOW_REMOTE_AUTH", "true")
     monkeypatch.setenv("MISSION_CONTROL_WAKE_CANDIDATE_CAPTURE_DIR", str(tmp_path))
-    monkeypatch.setenv("MISSION_CONTROL_WAKE_CANDIDATE_CAPTURE_UNTIL", "2999-01-01T00:00")
+    monkeypatch.setenv("MISSION_CONTROL_WAKE_CANDIDATE_CAPTURE_ENABLED", "true")
     client = TestClient(app)
     assert (
         client.post("/api/voice/wake/candidate", json=_body(peak=0.97, fired=True)).status_code
@@ -72,7 +71,7 @@ def test_candidate_capture_skipped_while_privacy_locked(tmp_path, lines: list[st
     from app.voice.wake_candidates import record_candidate
 
     settings = Settings(
-        wake_candidate_capture_until="2999-01-01T00:00", wake_candidate_capture_dir=str(tmp_path)
+        wake_candidate_capture_enabled=True, wake_candidate_capture_dir=str(tmp_path)
     )
     assert record_candidate(settings, WakeCandidate(**_body()), privacy_locked=True) is None
     assert list(tmp_path.iterdir()) == []
@@ -84,20 +83,6 @@ def test_candidate_endpoint_gated_to_local_network(monkeypatch: pytest.MonkeyPat
     assert TestClient(app).post("/api/voice/wake/candidate", json=_body()).status_code == 403
 
 
-def test_capture_window_and_pruning(tmp_path) -> None:
-    from app.voice.wake_candidates import capture_active, write_clip
-
-    now = datetime(2026, 12, 1, 12, 0)
-    assert capture_active("2026-12-02T12:00", now)
-    assert not capture_active("2026-12-01T11:00", now)
-    assert not capture_active("", now)
-    assert not capture_active("not a time", now)
-
-    for _ in range(4):
-        write_clip(tmp_path, "cand", b"\0\0" * 160, keep=3)
-    assert len(list(tmp_path.glob("*-cand.wav"))) == 3
-
-
 def test_candidate_carries_xvf_telemetry(
     monkeypatch: pytest.MonkeyPatch, tmp_path, lines: list[str]
 ) -> None:
@@ -105,7 +90,7 @@ def test_candidate_carries_xvf_telemetry(
 
     monkeypatch.setenv("MISSION_CONTROL_ALLOW_REMOTE_AUTH", "true")
     monkeypatch.setenv("MISSION_CONTROL_WAKE_XVF_TELEMETRY", "true")
-    monkeypatch.setenv("MISSION_CONTROL_WAKE_CANDIDATE_CAPTURE_UNTIL", "2999-01-01T00:00")
+    monkeypatch.setenv("MISSION_CONTROL_WAKE_CANDIDATE_CAPTURE_ENABLED", "true")
     monkeypatch.setenv("MISSION_CONTROL_WAKE_CANDIDATE_CAPTURE_DIR", str(tmp_path))
     series = [{"t_ms": -100, "speech": True}]
     monkeypatch.setattr(

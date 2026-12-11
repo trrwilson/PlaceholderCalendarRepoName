@@ -80,6 +80,8 @@ notes.json
 backend/privacy.json
 privacy.json
 *.privacy.json
+backend/voice-collection.json
+voice-collection.json
 # Photos hidden from the slideshow at the kiosk (app/photos/overrides.py).
 backend/photo-overrides.json
 photo-overrides.json

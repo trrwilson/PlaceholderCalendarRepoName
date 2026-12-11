@@ -592,9 +592,9 @@ class Settings(BaseSettings):
     # an absolute path works too.
     voice_debug_capture_enabled: bool = True
     voice_debug_capture_dir: str = "voice-captures"
-    # Headered WAV + sidecar pairs kept on disk; the oldest are pruned as new
-    # ones arrive. 0 keeps everything.
-    voice_debug_capture_keep: int = 10
+    # Disk budget for those WAV + sidecar pairs; past it the least valuable are
+    # evicted first (app/voice/retention.py). 0 = no cap.
+    voice_debug_capture_max_gb: float = 20.0
     # Prototype speaker identification (app/voice/speaker_id.py,
     # docs/speaker-id-prototype.md): log-only guess of which enrolled person
     # spoke each stored debug capture. Off by default; needs the optional
@@ -616,15 +616,20 @@ class Settings(BaseSettings):
     # voice trace as a ``wake: candidate`` line, whether or not it fired. Below
     # the firing threshold; no behaviour change.
     wake_candidate_threshold: float = 0.3
-    # Temporary candidate capture, for labelling and training the stage-2
-    # verifier offline. While the clock is before this local ISO time
-    # ("2026-12-03T18:00"), each candidate's ~2.5 s of audio is written as a
-    # 16 kHz WAV named ...-fired / ...-cand. This is room audio on disk: leave
-    # empty (the default) except for a bounded investigation. Never written
-    # while privacy mode is on.
-    wake_candidate_capture_until: str = ""
+    # Candidate capture, the labelled corpus for wake retraining: each
+    # candidate's ~2.5 s of audio is written as a 16 kHz WAV named ...-fired /
+    # ...-cand. This is room audio on disk, so it is off unless an install opts
+    # in. Never written while privacy mode is on or collection is paused from
+    # the Debug tab (app/voice/collection.py).
+    wake_candidate_capture_enabled: bool = False
     wake_candidate_capture_dir: str = "wake-captures"
-    wake_candidate_capture_keep: int = 500
+    # Disk budget, evicting least valuable first (app/voice/retention.py). 0 = no cap.
+    wake_candidate_capture_max_gb: float = 20.0
+    # Neither capture writes while the disk has less than this free.
+    capture_min_free_gb: float = 50.0
+    # The Debug tab's pause / resume of both captures, persisted so a restart
+    # keeps it. Empty keeps it in memory only.
+    collection_state_file: str = "voice-collection.json"
     # The kiosk's Debug tab: hear and label captured wake clips (latest
     # activations + review queue, app/voice/wake_review.py). Off hides the tab
     # and 404s its endpoints.

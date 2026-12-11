@@ -10,7 +10,8 @@ from app.presence import reset_presence
 from app.privacy import reset_privacy_store
 from app.timers import reset_timer_store
 from app.todo import reset_todo_service
-from app.voice import reset_voice_token_cache
+from app.voice import reset_voice_token_cache, retention
+from app.voice.collection import reset_collection_store
 from app.voice.local.session import reset_local_tickets, reset_recognizer
 from app.voice.providers import reset_provider_override
 from app.voice.relay import reset_relay_tickets
@@ -34,6 +35,9 @@ def isolate_settings(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("MISSION_CONTROL_PRIVACY_STATE_FILE", "")
     monkeypatch.setenv("MISSION_CONTROL_TODO_STATE_FILE", "")
     monkeypatch.setenv("MISSION_CONTROL_VOICE_TRACE_FILE", "")
+    monkeypatch.setenv("MISSION_CONTROL_COLLECTION_STATE_FILE", "")
+    # A CI runner's disk may be small; the free-space floor is tested directly.
+    monkeypatch.setenv("MISSION_CONTROL_CAPTURE_MIN_FREE_GB", "0")
     # `host_local_camera` defaults on (app/config.py — an opt-out, not an
     # opt-in) so a plain dev/prod run just opens the webcam. Force it off here
     # regardless: a `with TestClient(app) as client:` test runs the real
@@ -57,6 +61,8 @@ def isolate_settings(monkeypatch: pytest.MonkeyPatch):
     reset_relay_tickets()
     reset_local_tickets()
     reset_recognizer()
+    reset_collection_store()
+    retention.reset()
     yield
     get_settings.cache_clear()
     _build_provider.cache_clear()
@@ -75,3 +81,5 @@ def isolate_settings(monkeypatch: pytest.MonkeyPatch):
     reset_relay_tickets()
     reset_local_tickets()
     reset_recognizer()
+    reset_collection_store()
+    retention.reset()

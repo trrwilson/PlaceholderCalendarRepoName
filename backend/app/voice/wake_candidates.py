@@ -1,10 +1,11 @@
-"""Wake-word cascade, stage 1: candidate logging and temporary capture.
+"""Wake-word cascade, stage 1: candidate logging and capture.
 
 The kiosk's openWakeWord detector reports every score episode that peaks at or
 above ``wake_candidate_threshold`` (``POST /api/voice/wake/candidate``), fired
 or not. Each becomes one ``wake: candidate`` trace line; while
-``wake_candidate_capture_until`` is in the future its ~2.5 s of audio is also
-written as a 16 kHz WAV, the labelled corpus for the stage-2 verifier
+``wake_candidate_capture_enabled`` and collection is not paused
+(``app/voice/collection.py``) its ~2.5 s of audio is also written as a 16 kHz
+WAV, the labelled corpus for the stage-2 verifier
 (docs/wake-word-cascade-plan.md). Nothing here changes what activates a turn.
 
 Each clip is ``<local stamp>-<score×100>-<fired|cand>[-<candidate id>].wav``
@@ -15,11 +16,8 @@ with a JSON sidecar: ``xvf`` / ``samples`` (XVF3800 telemetry, when polling),
 later, ``label`` (``app/voice/wake_labels.py``). The candidate id is minted by
 the kiosk and also lands in the turn's debug capture, so the two join directly.
 
-Retention keeps at most ``wake_candidate_capture_keep`` clips, deleting in this
-order: unlabelled ``cand`` clips before labelled ones, lowest score first, then
-oldest first. Never deleted: ``fired`` clips, clips with a human label, and
-clips auto-labelled ``probable_miss`` or ``likely_false`` — so the directory can
-exceed the cap when everything left is one of those.
+Retention is a disk budget with least-valuable-first eviction
+(``app/voice/retention.py``).
 """
 
 from __future__ import annotations
@@ -42,22 +40,11 @@ from app.voice.wake_labels import find_sidecar, read_sidecar, sidecar_lock, writ
 
 _SAMPLE_RATE = 16_000
 _CLIP_SECONDS = 2.5  # the frontend's CANDIDATE_CLIP_SECONDS
-_KEEP_LABELS = {"probable_miss", "likely_false"}
 # The kiosk serves the wake model from frontend/public (wake_word_model_path is a URL path).
 _FRONTEND_PUBLIC = Path(__file__).resolve().parents[3] / "frontend" / "public"
 
 # Gate verdicts by candidate id, for a verdict that arrives before its clip is written.
 _verdicts: OrderedDict[str, dict[str, Any]] = OrderedDict()
-
-
-def capture_active(until: str, now: datetime | None = None) -> bool:
-    """True while ``wake_candidate_capture_until`` (local ISO time) is in the future."""
-    if not until:
-        return False
-    try:
-        return (now or datetime.now()) < datetime.fromisoformat(until)
-    except ValueError:
-        return False
 
 
 def clip_info(path: Path) -> tuple[float, bool]:
@@ -70,28 +57,8 @@ def clip_info(path: Path) -> tuple[float, bool]:
     return score, parts[4:5] == ["fired"]
 
 
-def prune(directory: Path, keep: int) -> None:
-    """Delete clips beyond ``keep`` in the order the module docstring gives."""
-    if keep <= 0:
-        return
-    wavs = sorted(directory.glob("*.wav"))
-    excess = len(wavs) - keep
-    if excess <= 0:
-        return
-    prunable = []
-    for path in wavs:
-        score, fired = clip_info(path)
-        label = read_sidecar(path.with_suffix(".json")).get("label") or {}
-        if fired or label.get("human") or label.get("auto") in _KEEP_LABELS:
-            continue
-        prunable.append((bool(label), score, path.name, path))
-    for *_, path in sorted(prunable)[:excess]:
-        path.unlink(missing_ok=True)
-        path.with_suffix(".json").unlink(missing_ok=True)
-
-
-def write_clip(directory: Path, label: str, pcm: bytes, keep: int) -> Path:
-    """Write one clip as a 16 kHz mono WAV and prune beyond ``keep``."""
+def write_clip(directory: Path, label: str, pcm: bytes) -> Path:
+    """Write one clip as a 16 kHz mono WAV."""
     directory.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")[:-3]
     path = directory / f"{stamp}-{label}.wav"
@@ -100,7 +67,6 @@ def write_clip(directory: Path, label: str, pcm: bytes, keep: int) -> Path:
         out.setsampwidth(2)
         out.setframerate(_SAMPLE_RATE)
         out.writeframes(pcm)
-    prune(directory, keep)
     return path
 
 
@@ -167,7 +133,7 @@ def _apply_gate(data: dict[str, Any], gate: dict[str, Any]) -> None:
 def record_candidate(
     settings: Settings, candidate: WakeCandidate, *, privacy_locked: bool = False
 ) -> Path | None:
-    """Trace one candidate and, while the capture window is open, save its audio
+    """Trace one candidate and, while capture is on, save its audio
     with the JSON sidecar the module docstring describes."""
     telemetry, series = None, None
     if settings.wake_xvf_telemetry:
@@ -183,9 +149,16 @@ def record_candidate(
         f"threshold={candidate.threshold:.2f} fired={'YES' if candidate.fired else 'no'}"
         f"{cid}{xvf}"
     )
-    if privacy_locked or not candidate.pcm:
+    from app.voice import retention
+    from app.voice.collection import collecting
+
+    if not candidate.pcm or not settings.wake_candidate_capture_enabled:
         return None
-    if not capture_active(settings.wake_candidate_capture_until):
+    if not collecting(privacy_locked=privacy_locked):
+        return None
+    directory = Path(settings.wake_candidate_capture_dir)
+    if not retention.disk_has_room(settings, directory):
+        note("wake: candidate capture skipped, disk below capture_min_free_gb")
         return None
     try:
         pcm = base64.b64decode(candidate.pcm, validate=True)
@@ -203,11 +176,12 @@ def record_candidate(
     sidecar["provenance"] = provenance(settings, candidate, telemetry)
     try:
         with sidecar_lock:
-            path = write_clip(Path(settings.wake_candidate_capture_dir), label, pcm, 0)
+            path = write_clip(directory, label, pcm)
             if candidate.id and candidate.id in _verdicts:
                 _apply_gate(sidecar, _verdicts[candidate.id])
             write_sidecar(path.with_suffix(".json"), sidecar)
-        prune(path.parent, settings.wake_candidate_capture_keep)
+        retention.record_write(directory, path, path.with_suffix(".json"))
+        retention.enforce_wake(settings)
         return path
     except OSError as exc:
         note(f"wake: candidate capture failed: {exc}")

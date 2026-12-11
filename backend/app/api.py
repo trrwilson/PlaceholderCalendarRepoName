@@ -36,6 +36,9 @@ from app.models import (
     CalendarSnapshot,
     CalendarVisibilityUpdate,
     CameraGallerySnapshot,
+    CollectionStatus,
+    CollectionStoreStatus,
+    CollectionUpdate,
     DisplayConfigUpdate,
     DisplayState,
     GroceryList,
@@ -557,8 +560,9 @@ def voice_debug_capture(request: Request, body: VoiceDebugCapture) -> VoiceDebug
 
     The kiosk POSTs the headered WAV it streamed to the speech provider for a
     turn; the backend writes it (plus a ``.json`` sidecar) under
-    ``MISSION_CONTROL_VOICE_DEBUG_CAPTURE_DIR`` and prunes to
-    ``…_KEEP`` pairs. LAN-gated; 409 when voice or the capture is switched off.
+    ``MISSION_CONTROL_VOICE_DEBUG_CAPTURE_DIR`` within its disk budget. Writes
+    nothing (``path: null``) while collection is paused, privacy mode is on or
+    the disk is low. LAN-gated; 409 when voice or the capture is switched off.
     """
     _require_local(request)
     settings = get_settings()
@@ -566,6 +570,14 @@ def voice_debug_capture(request: Request, body: VoiceDebugCapture) -> VoiceDebug
         raise HTTPException(status_code=409, detail="voice support is disabled")
     if not settings.voice_debug_capture_enabled:
         raise HTTPException(status_code=409, detail="voice debug capture is disabled")
+    from app.voice import retention
+    from app.voice.collection import collecting
+    from app.voice.debug_capture import capture_dir
+
+    if not collecting(privacy_locked=get_privacy_store().locked):
+        return VoiceDebugCaptureStored()
+    if not retention.disk_has_room(settings, capture_dir(settings)):
+        return VoiceDebugCaptureStored()
     try:
         path = store_capture(settings, body)
     except VoiceCaptureError as exc:
@@ -601,7 +613,7 @@ def voice_debug_mic(request: Request, body: VoiceMicDiagnostic) -> None:
 @router.post("/voice/wake/candidate", status_code=204)
 def voice_wake_candidate(request: Request, body: WakeCandidate) -> None:
     """Record one stage-1 wake candidate: a trace line always, and its audio
-    while the temporary candidate capture is on (``app/voice/wake_candidates.py``).
+    while candidate capture is on and not paused (``app/voice/wake_candidates.py``).
     Diagnostics only — LAN-gated, not privacy-locked; the capture itself skips
     writing room audio while privacy mode is on."""
     from app.voice.wake_candidates import record_candidate
@@ -702,6 +714,56 @@ def voice_wake_review_label(
     if item is None:
         raise HTTPException(status_code=404, detail="no such clip")
     return WakeReviewItem.model_validate(item)
+
+
+# -- data collection pause / resume (the kiosk's Debug tab) -------------------
+# One flag for both captures; app/voice/collection.py. Pausing only makes the
+# kiosk more private, so it is allowed under privacy mode; resuming is not.
+
+
+def _collection_status() -> CollectionStatus:
+    from app.voice import retention
+    from app.voice.collection import get_collection_store
+
+    settings = get_settings()
+    store = get_collection_store()
+
+    def line(enabled: bool, directory: str, max_gb: float) -> CollectionStoreStatus:
+        return CollectionStoreStatus(
+            enabled=enabled, **retention.status(settings, Path(directory), max_gb)
+        )
+
+    return CollectionStatus(
+        paused=store.paused,
+        changed_at=store.changed_at,
+        wake=line(
+            settings.wake_candidate_capture_enabled,
+            settings.wake_candidate_capture_dir,
+            settings.wake_candidate_capture_max_gb,
+        ),
+        voice=line(
+            settings.voice_enabled and settings.voice_debug_capture_enabled,
+            settings.voice_debug_capture_dir,
+            settings.voice_debug_capture_max_gb,
+        ),
+    )
+
+
+@router.get("/voice/collection")
+def get_voice_collection(request: Request) -> CollectionStatus:
+    _require_local(request)
+    return _collection_status()
+
+
+@router.put("/voice/collection")
+def put_voice_collection(request: Request, body: CollectionUpdate) -> CollectionStatus:
+    from app.voice.collection import get_collection_store
+
+    _require_local(request)
+    if not body.paused:
+        _require_unlocked()
+    get_collection_store().set_paused(body.paused)
+    return _collection_status()
 
 
 # -- local / hybrid voice pipeline (experimental) ---------------------------

@@ -1082,9 +1082,38 @@ class WakeVerdict(BaseModel):
 
 
 class VoiceDebugCaptureStored(BaseModel):
-    """Where ``POST /api/voice/debug/capture`` wrote the WAV."""
+    """Where ``POST /api/voice/debug/capture`` wrote the WAV; ``None`` when
+    nothing was written (collection paused, privacy mode, or the disk is low)."""
 
-    path: str
+    path: str | None = None
+
+
+class CollectionStoreStatus(BaseModel):
+    """One capture directory's disk use against its budget
+    (``app/voice/retention.py``). ``full``: protected (human-labelled) data alone
+    keeps it over the cap; ``disk_low``: the disk is below ``capture_min_free_gb``
+    so nothing is being written."""
+
+    enabled: bool
+    used_bytes: int
+    max_bytes: int
+    oldest: date | None = None
+    full: bool = False
+    disk_low: bool = False
+
+
+class CollectionStatus(BaseModel):
+    """``GET/PUT /api/voice/collection``: the Debug tab's pause / resume of the
+    wake clip and voice turn captures, and each store's usage."""
+
+    paused: bool
+    changed_at: datetime | None = None
+    wake: CollectionStoreStatus
+    voice: CollectionStoreStatus
+
+
+class CollectionUpdate(BaseModel):
+    paused: bool
 
 
 class CalendarVisibilityUpdate(BaseModel):

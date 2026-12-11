@@ -30,7 +30,7 @@ def _fresh(monkeypatch: pytest.MonkeyPatch):
 def _settings(tmp_path: Path, **kw) -> Settings:
     return Settings(
         _env_file=None,
-        wake_candidate_capture_until="2999-01-01T00:00",
+        wake_candidate_capture_enabled=True,
         wake_candidate_capture_dir=str(tmp_path),
         **kw,
     )
@@ -176,10 +176,10 @@ def test_model_identity_hashes_a_local_file(tmp_path: Path) -> None:
     }
 
 
-def test_nothing_written_outside_the_window_or_while_locked(tmp_path: Path) -> None:
+def test_nothing_written_while_off_or_locked(tmp_path: Path) -> None:
     from app.voice.wake_candidates import record_candidate
 
-    closed = _settings(tmp_path).model_copy(update={"wake_candidate_capture_until": ""})
+    closed = _settings(tmp_path).model_copy(update={"wake_candidate_capture_enabled": False})
     assert record_candidate(closed, _candidate(id="a1")) is None
     assert record_candidate(_settings(tmp_path), _candidate(id="a2"), privacy_locked=True) is None
     assert list(tmp_path.iterdir()) == []
@@ -235,32 +235,6 @@ def _clip(directory: Path, name: str, label: dict | None = None) -> Path:
     if label is not None:
         wav.with_suffix(".json").write_text(json.dumps({"label": label}))
     return wav
-
-
-def test_retention_order(tmp_path: Path) -> None:
-    from app.voice.wake_candidates import prune
-
-    keepers = [
-        _clip(tmp_path, "20261201-000000-000-020-fired"),  # old, low, but fired
-        _clip(tmp_path, "20261201-000001-000-031-cand", {"human": "false_wake"}),
-        _clip(tmp_path, "20261201-000002-000-032-cand", {"auto": "probable_miss"}),
-        _clip(tmp_path, "20261201-000003-000-033-cand", {"auto": "likely_false"}),
-    ]
-    low = _clip(tmp_path, "20261201-000009-000-034-cand")
-    high = _clip(tmp_path, "20261201-000004-000-060-cand")
-    labelled = _clip(tmp_path, "20261201-000005-000-035-cand", {"auto": "unknown"})
-    old_name = _clip(tmp_path, "20261201-000006-cand")  # pre-score naming
-
-    prune(tmp_path, 6)  # 8 clips: drop the two lowest unlabelled
-    left = set(tmp_path.glob("*.wav"))
-    assert old_name not in left and low not in left
-    assert {high, labelled, *keepers} <= left
-
-    prune(tmp_path, 4)  # then the other unlabelled, then the labelled one
-    assert set(tmp_path.glob("*.wav")) == set(keepers)
-
-    prune(tmp_path, 1)  # protected clips are never pruned, cap or not
-    assert set(tmp_path.glob("*.wav")) == set(keepers)
 
 
 # -- the human label endpoint ----------------------------------------------------

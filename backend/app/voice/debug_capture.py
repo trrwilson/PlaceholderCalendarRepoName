@@ -4,9 +4,9 @@ The kiosk keeps the last N turns' provider-input audio in the browser and (when
 ``voice_debug_capture_enabled``) POSTs each finished capture to
 ``POST /api/voice/debug/capture``. Here we write the headered WAV it sends
 verbatim, plus a ``.json`` sidecar with the turn's metadata, into
-``settings.voice_debug_capture_dir`` (default ``backend/voice-captures/``), and
-prune to ``voice_debug_capture_keep`` pairs so the directory does not grow
-without bound. Local-only; nothing here reaches a provider.
+``settings.voice_debug_capture_dir`` (default ``backend/voice-captures/``), kept
+within a disk budget by ``app/voice/retention.py``. Local-only; nothing here
+reaches a provider.
 """
 
 from __future__ import annotations
@@ -69,7 +69,10 @@ def store_capture(settings: Settings, capture: VoiceDebugCapture) -> Path:
     meta["bytes"] = len(wav)
     (directory / f"{stem}.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
-    _prune(directory, settings.voice_debug_capture_keep)
+    from app.voice import retention
+
+    retention.record_write(directory, wav_path, directory / f"{stem}.json")
+    retention.enforce_voice(settings)
     return wav_path
 
 
@@ -90,12 +93,3 @@ def _free_stem(directory: Path, stem: str) -> str:
         if not (directory / f"{stem}-{n}.wav").exists():
             return f"{stem}-{n}"
     return f"{stem}-{datetime.now().microsecond}"
-
-
-def _prune(directory: Path, keep: int) -> None:
-    if keep <= 0:
-        return
-    wavs = sorted(directory.glob("*.wav"), key=lambda p: p.stat().st_mtime)
-    for stale in wavs[:-keep]:
-        stale.unlink(missing_ok=True)
-        stale.with_suffix(".json").unlink(missing_ok=True)

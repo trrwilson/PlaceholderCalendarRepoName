@@ -97,8 +97,8 @@ the last stage accepts.
 
 ## Capture for retraining: linkage, labels, retention
 
-Still written only inside `MISSION_CONTROL_WAKE_CANDIDATE_CAPTURE_UNTIL`, never while
-privacy mode is on (`app/voice/wake_candidates.py`, `app/voice/wake_labels.py`).
+Written while `MISSION_CONTROL_WAKE_CANDIDATE_CAPTURE_ENABLED` and collection is not
+paused from the Debug tab (`app/voice/collection.py`), never while privacy mode is on (`app/voice/wake_candidates.py`, `app/voice/wake_labels.py`).
 
 - **Linkage.** The kiosk mints a 12-hex candidate id per episode
   (`openWakeWord.ts`). It is in the clip name
@@ -121,10 +121,11 @@ privacy mode is on (`app/voice/wake_candidates.py`, `app/voice/wake_labels.py`).
   - `human: false_wake`: the wake turn was stopped ("never mind", or Stop with no
     content) within 5 s of opening (`POST /api/voice/wake/label`, LAN + privacy gated).
     A deliberate "Mission Control, never mind" is labelled too — check before training.
-- **Retention** (`…_CAPTURE_KEEP` is the overall cap): never delete `fired` clips,
-  human-labelled clips, or `probable_miss` / `likely_false`; prune unlabelled `cand`
-  clips first, lowest score then oldest, then labelled ones. The protected set can
-  exceed the cap.
+- **Retention** is a byte budget per store (`…_CAPTURE_MAX_GB`, 20 GB each) with
+  least-valuable-first eviction down to 95% of it; only human-labelled clips (and
+  the turns they opened) are never evicted. Order and rationale:
+  `app/voice/retention.py`. Earlier this protected every `fired`, `probable_miss`
+  and `likely_false` clip, which left the directory unbounded.
 - **Triage**: from `backend/`, `python -m scripts.wake_triage --wake-dir wake-captures
   --session-dir voice-captures --out wake-triage.csv`. One row per clip (gate, labels,
   linked transcript/outcome, DOA, model hash), high-score `likely_false` first, then
