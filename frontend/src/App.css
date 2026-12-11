@@ -771,6 +771,15 @@ body { transition: background-color .4s ease, color .4s ease; }
 .debug-header h2 { margin: 0; font-family: Georgia, serif; font-weight: 400; font-size: clamp(22px, 1.5vw, 48px); }
 .debug-error { margin: 0; padding: .3em .8em; border-radius: 9px; color: var(--alert-text); background: var(--alert-bg); }
 .debug-refresh { margin-left: auto; min-height: var(--debug-touch); padding: 0 1.2em; border: 2px solid var(--line-dark); border-radius: 12px; background: var(--surface); font-weight: 700; }
+.debug-collection { display: flex; align-items: center; gap: clamp(8px, .7vw, 22px); margin-left: auto; }
+.debug-collection + .debug-refresh { margin-left: 0; }
+.debug-collection-text { display: grid; gap: .15em; margin: 0; text-align: right; font-size: clamp(13px, .78vw, 24px); }
+.debug-collection-text strong { color: var(--alert-strong); }
+.debug-collection.is-paused .debug-collection-text strong { color: var(--muted); }
+.debug-collection-text span { color: var(--muted); }
+.debug-collection-text .debug-collection-warning { color: var(--alert-text); font-weight: 700; }
+.debug-collection-toggle { min-width: 6em; min-height: var(--debug-touch); padding: 0 1.2em; border: 2px solid var(--ink); border-radius: 12px; background: var(--surface); font-weight: 700; }
+.debug-collection.is-paused .debug-collection-toggle { color: var(--on-ink); background: var(--ink); }
 .debug-view, .wake-info-sheet { --debug-touch: clamp(56px, 3.6vw, 120px); }
 .debug-columns { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(12px, 1vw, 32px); min-height: 0; }
 .debug-panel { display: grid; grid-template-rows: max-content minmax(0, 1fr); min-height: 0; padding: clamp(12px, 1vw, 30px); border: 1px solid var(--line); border-radius: clamp(14px, 1.1vw, 26px); background: var(--surface); }

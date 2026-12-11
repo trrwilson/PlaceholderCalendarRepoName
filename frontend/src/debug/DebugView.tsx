@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { useSuppressVoice } from '../voice/suppression'
-import type { HumanWakeLabel, WakeReviewFilter, WakeReviewItem } from './types'
+import type { CollectionStatus, HumanWakeLabel, WakeReviewFilter, WakeReviewItem } from './types'
 import { isWakeReviewSnapshot, mergeQueue } from './wakeReview'
 
 /**
@@ -135,6 +135,72 @@ function ClipInfo({ apiBaseUrl, id, playing, onPlay, onClose }: InfoProps) {
   )
 }
 
+function formatGb(bytes: number): string {
+  const gb = bytes / 1024 ** 3
+  return `${gb < 10 ? gb.toFixed(1) : Math.round(gb)} GB`
+}
+
+/** Pause / resume of the wake clip + voice turn recordings that feed review and
+ * retraining, with disk use against the budget. Pausing works under privacy
+ * mode; resuming needs it off. */
+export function CollectionControl({ apiBaseUrl, refreshKey }: { apiBaseUrl: string; refreshKey: number }) {
+  const [status, setStatus] = useState<CollectionStatus | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let live = true
+    fetch(`${apiBaseUrl}/api/voice/collection`)
+      .then(async (response) => (response.ok ? (response.json() as Promise<CollectionStatus>) : null))
+      .then((body) => { if (live && body?.wake && body.voice) setStatus(body) })
+      .catch(() => undefined)
+    return () => { live = false }
+  }, [apiBaseUrl, refreshKey])
+
+  if (!status) return null
+  const stores = [status.wake, status.voice].filter((store) => store.enabled)
+  if (stores.length === 0) return null
+  const used = stores.reduce((sum, store) => sum + store.used_bytes, 0)
+  const budget = stores.reduce((sum, store) => sum + store.max_bytes, 0)
+  const oldest = stores.map((store) => store.oldest).filter((day): day is string => !!day).sort()[0]
+  const since = oldest ? new Date(`${oldest}T00:00`).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) : null
+  const warning = stores.some((store) => store.disk_low)
+    ? 'Disk nearly full — not recording'
+    : stores.some((store) => store.full) ? 'Judged clips fill the budget' : null
+
+  const toggle = async () => {
+    setBusy(true)
+    try {
+      const response = await fetch(`${apiBaseUrl}/api/voice/collection`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paused: !status.paused }),
+      })
+      if (response.status === 423) throw new Error('Privacy mode is on — unlock to resume.')
+      if (!response.ok) throw new Error('Couldn’t change recording.')
+      setStatus((await response.json()) as CollectionStatus)
+      setError(null)
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Couldn’t change recording.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className={`debug-collection${status.paused ? ' is-paused' : ''}`} role="group" aria-label="Data collection">
+      <p className="debug-collection-text">
+        <strong>{status.paused ? '❚❚ Recording paused' : '● Recording'}</strong>
+        <span>{formatGb(used)} of {formatGb(budget)}{since && ` · since ${since}`}</span>
+        {(error ?? warning) && <span className="debug-collection-warning" role={error ? 'alert' : undefined}>{error ?? warning}</span>}
+      </p>
+      <button className="debug-collection-toggle" onClick={() => void toggle()} disabled={busy} aria-pressed={status.paused}>
+        {status.paused ? 'Resume' : 'Pause'}
+      </button>
+    </div>
+  )
+}
+
 export function DebugView({ apiBaseUrl }: { apiBaseUrl: string }) {
   const [recent, setRecent] = useState<WakeReviewItem[]>([])
   const [queue, setQueue] = useState<WakeReviewItem[]>([])
@@ -145,6 +211,7 @@ export function DebugView({ apiBaseUrl }: { apiBaseUrl: string }) {
   const [info, setInfo] = useState<string | null>(null)
   const [filter, setFilter] = useState<WakeReviewFilter>('queue')
   const [counts, setCounts] = useState<Partial<Record<WakeReviewFilter, number>>>({})
+  const [refreshes, setRefreshes] = useState(0)
   const shownFilter = useRef<WakeReviewFilter | null>(null)
   // Playback comes out of the speaker next to the mic, so it would trip the wake
   // word: suspend detection while a clip plays and briefly after.
@@ -233,7 +300,8 @@ export function DebugView({ apiBaseUrl }: { apiBaseUrl: string }) {
       <header className="debug-header">
         <h2>Wake word review</h2>
         {error && <p className="debug-error" role="alert">{error}</p>}
-        <button className="debug-refresh" onClick={() => void refresh()}>Refresh</button>
+        <CollectionControl apiBaseUrl={apiBaseUrl} refreshKey={refreshes} />
+        <button className="debug-refresh" onClick={() => { setRefreshes((n) => n + 1); void refresh() }}>Refresh</button>
       </header>
       <div className="debug-columns">
         <section className="debug-panel">

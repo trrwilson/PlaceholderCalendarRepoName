@@ -2,8 +2,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { useVoiceSuppressed } from '../voice/suppression'
-import { DebugView, PLAYBACK_WAKE_HOLD_MS } from './DebugView'
-import type { WakeReviewItem } from './types'
+import { CollectionControl, DebugView, PLAYBACK_WAKE_HOLD_MS } from './DebugView'
+import type { CollectionStatus, CollectionStoreStatus, WakeReviewItem } from './types'
 import { mergeQueue } from './wakeReview'
 
 const item = (id: string, extra: Partial<WakeReviewItem> = {}): WakeReviewItem => ({
@@ -136,5 +136,58 @@ describe('DebugView', () => {
     render(<DebugView apiBaseUrl="" />)
     fireEvent.click(await screen.findByRole('button', { name: 'Accept: real wake' }))
     expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Privacy mode is on — unlock to label clips.')
+  })
+})
+
+describe('CollectionControl', () => {
+  const GB = 1024 ** 3
+  const store = (extra: Partial<CollectionStoreStatus> = {}): CollectionStoreStatus => ({
+    enabled: true, used_bytes: GB / 2, max_bytes: 20 * GB, oldest: '2026-12-02', full: false, disk_low: false, ...extra,
+  })
+  const status = (paused: boolean, extra: Partial<CollectionStoreStatus> = {}): CollectionStatus => ({
+    paused, changed_at: null, wake: store(extra), voice: store({ oldest: '2026-12-05' }),
+  })
+
+  it('shows usage against the budget and pauses / resumes', async () => {
+    const puts: unknown[] = []
+    vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') {
+        const { paused } = JSON.parse(String(init.body)) as { paused: boolean }
+        puts.push(paused)
+        return ok(status(paused))
+      }
+      return ok(status(false))
+    }))
+    render(<CollectionControl apiBaseUrl="" refreshKey={0} />)
+
+    expect(await screen.findByText('● Recording')).toBeTruthy()
+    expect(screen.getByText(/1\.0 GB of 40 GB · since Dec 2, 2026/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Pause' }))
+    expect(await screen.findByText('❚❚ Recording paused')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Resume' }))
+    await screen.findByText('● Recording')
+    expect(puts).toEqual([true, false])
+  })
+
+  it('explains a refused resume under privacy mode and flags a low disk', async () => {
+    vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => (
+      init?.method === 'PUT'
+        ? Promise.resolve({ ok: false, status: 423, json: async () => ({}) } as Response)
+        : ok(status(true, { disk_low: true }))
+    )))
+    render(<CollectionControl apiBaseUrl="" refreshKey={0} />)
+
+    expect(await screen.findByText('Disk nearly full — not recording')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Resume' }))
+    expect((await screen.findByRole('alert')).textContent).toContain('unlock to resume')
+    expect(screen.getByText('❚❚ Recording paused')).toBeTruthy()
+  })
+
+  it('renders nothing when neither capture is enabled', async () => {
+    const fetch = vi.fn(() => ok({ ...status(false), wake: store({ enabled: false }), voice: store({ enabled: false }) }))
+    vi.stubGlobal('fetch', fetch)
+    const { container } = render(<CollectionControl apiBaseUrl="" refreshKey={0} />)
+    await waitFor(() => expect(fetch).toHaveBeenCalled())
+    expect(container.innerHTML).toBe('')
   })
 })

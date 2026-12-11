@@ -1,4 +1,4 @@
-// Mirrors WakeReviewItem / WakeReviewSnapshot / WakeReviewLabel in
+// Mirrors WakeReviewItem / WakeReviewSnapshot / WakeReviewLabel / CollectionStatus in
 // backend/app/models.py — change both sides in the same commit. snake_case.
 
 export type HumanWakeLabel = 'true_wake' | 'false_wake' | 'cat'
@@ -29,4 +29,24 @@ export interface WakeReviewSnapshot {
   filter?: WakeReviewFilter
   /** Every filter's total, for the chips. */
   counts?: Partial<Record<WakeReviewFilter, number>>
+}
+
+export interface CollectionStoreStatus {
+  enabled: boolean
+  used_bytes: number
+  max_bytes: number
+  /** Local date (YYYY-MM-DD) of the oldest kept recording. */
+  oldest: string | null
+  /** Human-labelled data alone keeps the store over its budget. */
+  full: boolean
+  /** The disk is below the free-space floor, so nothing is written. */
+  disk_low: boolean
+}
+
+/** `GET/PUT /api/voice/collection`: pause / resume of wake clip + voice turn capture. */
+export interface CollectionStatus {
+  paused: boolean
+  changed_at: string | null
+  wake: CollectionStoreStatus
+  voice: CollectionStoreStatus
 }
