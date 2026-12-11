@@ -672,4 +672,31 @@ describe('useVoiceSession', () => {
     })
     expect(result.current.status).toBe('listening')
   })
+
+  it('hands a stop word to onStopCommand and ends the turn without a reply', async () => {
+    const onStopCommand = vi.fn(() => true)
+    const { result } = renderHook(() => useVoiceSession({ ...options, onStopCommand }))
+    await act(async () => {
+      await result.current.startTurn()
+    })
+
+    act(() => h.state.emit({ type: 'user-transcript', text: 'Mission Control, stop.', final: true }))
+
+    expect(onStopCommand).toHaveBeenCalledTimes(1)
+    expect(result.current.status).toBe('idle')
+    expect(h.spies.endActivity).not.toHaveBeenCalled()
+  })
+
+  it('does not call onStopCommand for an ordinary request', async () => {
+    const onStopCommand = vi.fn(() => false)
+    const { result } = renderHook(() => useVoiceSession({ ...options, onStopCommand }))
+    await act(async () => {
+      await result.current.startTurn()
+    })
+
+    act(() => h.state.emit({ type: 'user-transcript', text: 'stop the timer', final: true }))
+
+    expect(onStopCommand).not.toHaveBeenCalled()
+    expect(result.current.status).toBe('listening')
+  })
 })

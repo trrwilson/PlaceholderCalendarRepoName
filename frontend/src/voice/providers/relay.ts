@@ -13,6 +13,12 @@ import {
   VoiceSessionError,
 } from './types'
 
+/** An earlier item's transcript, then this item's; never a dangling space. */
+function joinTranscript(committed: string, item: string): string {
+  if (!committed) return item
+  return item.trim() ? `${committed} ${item.trim()}` : committed
+}
+
 export class RelayVoiceProvider implements ConversationalVoiceProvider {
   // Azure realtime speaks 24 kHz PCM16 in and out.
   readonly inputSampleRate = 24_000
@@ -27,6 +33,14 @@ export class RelayVoiceProvider implements ConversationalVoiceProvider {
   // deltas and then one `final: true` frame with the whole utterance. Assemble
   // it here so the consumer always gets the full best-so-far string (deltas
   // accumulate; the final frame replaces).
+  //
+  // The provider VAD can split one turn into several input items — a wake turn's
+  // "Mission Control." and, after the pause, "Cancel the timer." each get their
+  // own transcription. Earlier items are kept as a prefix, so the consumer sees
+  // the whole turn, keyword included (2026-12-10: replacing it made the command
+  // read as keyword-less background speech, and three turns were dropped).
+  private committedTranscript = ''
+  private itemDeltas = ''
   private userTranscript = ''
   private readonly url: string
   private readonly onEvent: (event: VoiceEvent) => void
@@ -115,8 +129,14 @@ export class RelayVoiceProvider implements ConversationalVoiceProvider {
         this.timeline.mark('input-transcript-first')
       }
       const text = String(frame.text ?? '')
-      if (frame.final) this.userTranscript = text
-      else this.userTranscript += text
+      if (frame.final) {
+        this.itemDeltas = ''
+        this.committedTranscript = joinTranscript(this.committedTranscript, text)
+        this.userTranscript = this.committedTranscript
+      } else {
+        this.itemDeltas += text
+        this.userTranscript = joinTranscript(this.committedTranscript, this.itemDeltas)
+      }
       this.onEvent({ type: 'user-transcript', text: this.userTranscript, final: frame.final === true })
       return
     }

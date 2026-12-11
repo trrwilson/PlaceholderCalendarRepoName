@@ -32,7 +32,8 @@ in `docs/voice-support-plan.md`.
   trimming, faster connect).
 - **"Mission Control, stop"** (or "cancel", "never mind", "be quiet") ends
   whatever the assistant is doing — listening, thinking or answering — with no
-  reply and no sound. It only matches a bare stop word: "stop the timer" is still
+  reply and no sound. While the timer is ringing it also silences and dismisses
+  the alarm. It only matches a bare stop word: "stop the timer" is still
   a timer request. Because it is recognised from the transcript, a reply that had
   already started may be heard for a moment before it is cut.
 - **Interrupting a reply (experimental, off by default):** Settings → Voice →

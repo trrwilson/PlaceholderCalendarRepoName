@@ -101,6 +101,29 @@ describe('RelayVoiceProvider', () => {
     })
   })
 
+  it('keeps earlier input items when the provider VAD splits a turn', async () => {
+    // Replayed from the 2026-12-10 15:55:54 capture: the keyword and the command,
+    // after a pause, came back as two separately transcribed items.
+    const { provider, events, ws } = setup()
+    const connected = provider.connect()
+    ws().open()
+    await connected
+
+    ws().emit({ type: 'user-transcript', text: 'Mission Control.', final: false })
+    ws().emit({ type: 'user-transcript', text: 'Mission Control.', final: true })
+    ws().emit({ type: 'user-transcript', text: 'Cancel', final: false })
+    ws().emit({ type: 'user-transcript', text: ' the timer.', final: false })
+    ws().emit({ type: 'user-transcript', text: 'Cancel the timer.', final: true })
+
+    expect(events.map((e) => (e as { text: string }).text)).toEqual([
+      'Mission Control.',
+      'Mission Control.',
+      'Mission Control. Cancel',
+      'Mission Control. Cancel the timer.',
+      'Mission Control. Cancel the timer.',
+    ])
+  })
+
   it('translates an error frame to a session error', async () => {
     const { provider, events, ws } = setup()
     const connected = provider.connect()

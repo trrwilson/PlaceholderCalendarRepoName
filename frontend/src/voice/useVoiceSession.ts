@@ -315,6 +315,10 @@ interface Options {
    *  already in flight when this flips true is torn down. Set by
    *  `VoiceSuppressionProvider` — see `frontend/src/voice/suppression.ts`. */
   suppressed?: boolean
+  /** "Mission Control, stop" was heard. Lets the app silence what the person is
+   *  most likely telling to stop — a ringing timer — beyond the turn itself.
+   *  Returns true when it did silence something. */
+  onStopCommand?: () => boolean
 }
 
 /**
@@ -341,6 +345,7 @@ export function useVoiceSession({
   surface = null,
   privacyLocked = false,
   suppressed = false,
+  onStopCommand,
 }: Options) {
   const [status, setStatus] = useState<VoiceStatus>('idle')
   const [transcript, setTranscript] = useState<VoiceTranscript>({ user: '', assistant: '' })
@@ -397,6 +402,8 @@ export function useVoiceSession({
   const endpointingRef = useRef<EndpointingMode>('client')
   const actionsRef = useRef(actions)
   actionsRef.current = actions
+  const onStopCommandRef = useRef(onStopCommand)
+  onStopCommandRef.current = onStopCommand
   const privacyLockedRef = useRef(privacyLocked)
   privacyLockedRef.current = privacyLocked
   const suppressedRef = useRef(suppressed)
@@ -720,7 +727,8 @@ export function useVoiceSession({
             timelineRef.current?.mark('stop-command')
             voiceDebugRecorder.note({ outcome: 'stopped', transcript: { user: event.text, assistant: '' } })
             voiceDebugRecorder.noteStop('voice')
-            reportEarlyWakeStop()
+            // A stop that silenced something was a real request, not a false wake.
+            if (!onStopCommandRef.current?.()) reportEarlyWakeStop()
             finishTurn()
             break
           }

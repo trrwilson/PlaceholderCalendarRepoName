@@ -592,6 +592,12 @@ function App() {
     surface: 'kiosk',
     privacyLocked: privacy.locked,
     suppressed: voiceSuppressed,
+    // "Mission Control, stop" while the timer rings means the alarm (2026-12-10).
+    onStopCommand: () => {
+      if (!timers.alarm) return false
+      void timers.dismiss()
+      return true
+    },
   })
   const voiceConfig = useVoiceConfig(API_URL)
   const notesSttConfig = useNotesSttConfig(API_URL)

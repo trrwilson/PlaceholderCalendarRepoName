@@ -553,6 +553,30 @@ describe('wake-word / voice state machine', () => {
       await waitFor(() => expect(result.current.status).toBe('speaking'))
     })
 
+    it('a held turn whose keyword and command were transcribed as two items releases its reply', async () => {
+      // 2026-12-10 15:55: "Mission Control … cancel the timer" with a pause; the
+      // provider VAD split it into two items. The relay provider keeps the first
+      // as a prefix, so the second final still opens with the keyword.
+      stubVerdict('hold')
+      const { result } = await renderArmed()
+      await act(async () => {
+        h.fireWake()
+      })
+      await waitFor(() => expect(result.current.status).toBe('listening'))
+      act(() => h.emit({ type: 'user-transcript', text: 'Mission Control.', final: true }))
+      expect(result.current.status).toBe('listening')
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 300))
+        for (let i = 0; i < 6; i += 1) h.level(0.09)
+      })
+      act(() => result.current.stopTurn())
+      act(() => h.emit({ type: 'audio', data: 'aGk=' }))
+      act(() =>
+        h.emit({ type: 'user-transcript', text: 'Mission Control. Cancel the timer.', final: true }),
+      )
+      await waitFor(() => expect(result.current.status).toBe('speaking'))
+    })
+
     it('an accepted turn needs no keyword', async () => {
       const result = await heldReplyWith('accept', 'This is from the room behind.')
       await waitFor(() => expect(result.current.status).toBe('speaking'))
