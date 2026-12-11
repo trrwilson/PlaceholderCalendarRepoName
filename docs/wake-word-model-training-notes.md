@@ -209,3 +209,33 @@ in `C:\Users\trrwi\tools\wake-training\` (`01-env.sh`, `02-data.sh`,
   (~50 min). Total ~3 h including the stall.
 - Result and real-clip scorecard: `docs/wake-word-provider-bakeoff.md` →
   "Retrain on the kiosk".
+
+## Checkpoint retrain with human labels: household-v2 (2026-12-11, shipped)
+
+Exploratory, non-final checkpoint, the first to use the human `true_wake` / `false_wake`
+labels on `backend/wake-captures/` sidecars. Scripts: `cp2.py` + `cp2-train.sh` in
+`C:\Users\trrwi\tools\wake-training\`. Run log and scorecards: `runs/household-v2*.txt`.
+The collected data was copied into `/root/wakeword/runs/household-v2/snap` and never
+touched in place.
+
+- **Data (1005 clips):** 122 human true wakes (positives), 82 human false wakes
+  including one tagged "cat" (hard negatives), and 704 unlabelled clips where Whisper
+  heard no "control"/"mission" (weak negatives, training only). 97 ambiguous clips skipped.
+- **Split:** seeded, by clock hour, so neighbouring near-duplicate clips never straddle
+  parts. Human clips went train 85+/57−, val 15+/10−, test 22+/15−. The test set was
+  kept small on purpose, so most labels go to training.
+- **Training:** the cached 2026-12-01 synthetic set, plus real positives (10
+  augmentations each with gain, shift and AudioSet noise; windows aligned on the old
+  model's peak), plus real hard and weak negatives as extra negative classes. Same
+  architecture (dnn, 128), so the model is a drop-in replacement. Run A (train only)
+  set the threshold on val: its scores are bimodal, so it stays at **0.65**. Run B
+  (train+val) is the shipped model.
+- **Held-out test at 0.65, old → new:** recall 22/22 → 20/22 (90% block-bootstrap CI
+  0.75–1.00); human false wakes accepted 12/15 → 1/15; weak negatives 41/134 → 2/134.
+  FA/h on the 10.7 h oWW validation audio: 4.5 → 2.9. Synthetic recall: 0.67 → 0.66.
+- **Caveats:** small n. The old model's real recall is inflated, because positives are
+  mostly clips it fired on (misses below 0.3 never get captured). Two-thirds of the
+  labels predate the 2026-12-05 firmware fix. Watch for more "second try" wakes. Run A
+  (`models/household-v2-A.onnx`) missed 1/22 and is the fallback candidate.
+- **Rollback:** copy `frontend/public/models/wake/mission_control.pre-household-v2.onnx`
+  over `mission_control.onnx` and run `scripts\restart-dev.ps1 -FrontendPort 5173`.
